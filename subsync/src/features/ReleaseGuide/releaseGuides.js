@@ -158,4 +158,39 @@ export const RELEASE_GUIDES = [
     ],
     autoShow: true,
   },
+
+  {
+    id: '2.6.0-razorpay-payments',
+    version: '2.6.0',
+    title: "What's New in 2.6.0",
+    description: 'Razorpay payment gateway integration, loginless renewal checkout, automated billing cycles, and instant PDF receipts.',
+    steps: [
+      {
+        id: 'step-razorpay-checkout',
+        title: '💳 Loginless Payment Portal (pay.ocs365.in)',
+        body: 'Customers can now review itemized invoices and pay securely via Credit/Debit Card, NetBanking, or UPI using tamper-proof, time-bound links—no login required.',
+      },
+      {
+        id: 'step-billing-cycles',
+        title: '🔄 Automated Cycle & Payment Tracking',
+        body: 'Every renewal creates a tracked billing cycle and payment ledger entry. Successful payments and Razorpay webhooks automatically roll over subscription dates and clear pending reminders.',
+      },
+      {
+        id: 'step-email-payment-links',
+        title: '📧 Smart Reminder Email Payment Links',
+        body: 'Scheduled and manual reminder emails now include a prominent "Pay & Renew Now" button, the {{payment_url}} / {{payment_button}} template variables, and the OCS logo on all outgoing mails.',
+      },
+      {
+        id: 'step-pdf-receipts',
+        title: '🧾 Instant 1-Page PDF Receipts',
+        body: 'After payment, customers see an animated receipt confirmation and can download a clean, 1-page A4 PDF payment receipt with full tax and gateway fee breakdown.',
+      },
+      {
+        id: 'step-hamster-loader',
+        title: '🐹 Clean Splash & Login Loading',
+        body: 'Streamlined the initial splash and sign-in loading screens to display a centered hamster animation without shifting page layouts.',
+      },
+    ],
+    autoShow: true,
+  },
 ];
