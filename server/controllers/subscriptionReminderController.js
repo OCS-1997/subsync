@@ -32,7 +32,9 @@ export const previewRenewalEmailController = async (req, res) => {
             simulatedSub.end_date = end_date;
         }
 
-        const context = buildTemplateContext(simulatedSub, customer, items, new Date());
+        const context = buildTemplateContext(simulatedSub, customer, items, new Date(), {
+            includePaymentButton: false
+        });
         context.renewal_date = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
         context.old_end_date = oldEndDateFormatted;
 

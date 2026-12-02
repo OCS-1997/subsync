@@ -6,6 +6,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import router from './routes/appRoutes.js';
+import publicPaymentRoutes from './routes/publicPaymentRoutes.js';
 import colors from 'colors';
 import morgan from 'morgan';
 import { setupBullBoard } from './queues/bullBoard.js';
@@ -34,8 +35,13 @@ const app = express();
 //     fs.appendFileSync('server_reqs.log', log);
 //     next();
 // });
-// Increase body size limits to support file uploads (50MB)
-app.use(express.json({ limit: '50mb' }));
+// Increase body size limits to support file uploads (50MB) and preserve rawBody for payment webhooks
+app.use(express.json({
+    limit: '50mb',
+    verify: (req, res, buf) => {
+        req.rawBody = buf;
+    }
+}));
 // app.use(morgan('dev'))
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use(helmet());
@@ -68,6 +74,8 @@ const allowedOrigins = [
     `http://127.0.0.1`,
     `http://ocs365.in`,
     `https://ocs365.in`,
+    `http://pay.ocs365.in`,
+    `https://pay.ocs365.in`,
     `http://dev.ocs365.in`,
     `https://dev.ocs365.in`,
     `capacitor://localhost`,
@@ -134,6 +142,7 @@ app.get('/api/download/subsync.apk', (req, res) => {
     });
 });
 app.use("/api", router);
+app.use("/api", publicPaymentRoutes);
 
 // Setup Bull Board for queue monitoring
 setupBullBoard(app);

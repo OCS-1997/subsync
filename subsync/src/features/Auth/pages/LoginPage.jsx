@@ -86,6 +86,7 @@ function LoginPage() {
 
   // Avoid "Login successful" toast on initial load when already authenticated
   const isInitialMount = useRef(true);
+  
 
   useEffect(() => {
     if (isAuthenticated && !isLoading && !error && user) {
@@ -126,12 +127,12 @@ function LoginPage() {
 
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 transition-colors duration-300 overflow-hidden font-sans">
-      {/* Hamster Loading Screen when authenticating or slow */}
-      {isLoading && (
-        <div className="py-40 flex flex-col justify-center items-center">
-            <Hamster />
-            <p className="mt-8 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 animate-pulse">Loading...</p>
-          </div>
+      {/* Fullscreen Centered Hamster Loading during authentication */}
+      {isLoading   && (
+        <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 pointer-events-auto">
+          <Hamster />
+          <h1 className="animated-mt-4 text-lg font-semibold text-blue-600 dark:text-slate-200text ">One Sec...</h1>
+        </div>
       )}
 
       {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate, useLocation } from 'react-router-dom';
 
 import AddCustomer from '@/features/Customers/pages/AddCustomer.jsx';
@@ -74,6 +75,7 @@ import NotFoundPage from '@/pages/NotFoundPage.jsx';
 import ForbiddenPage from '@/pages/ForbiddenPage.jsx';
 import PhoneDirectory from '@/features/PhoneDirectory/pages/PhoneDirectory.jsx';
 import DownloadPage from '@/features/Download/DownloadPage.jsx';
+const PublicPaymentPage = lazy(() => import('@/features/Payment/PublicPaymentPage.jsx'));
 import AppraisalForm from '@/features/Appraisals/pages/AppraisalForm.jsx';
 import AdminAppraisalManager from '@/features/Appraisals/pages/AdminAppraisalManager.jsx';
 import AdminAppraisalSubmissions from '@/features/Appraisals/pages/AdminAppraisalSubmissions.jsx';
@@ -105,6 +107,8 @@ const DashboardRedirect = () => {
 
 const router = createBrowserRouter([
   { path: "/", element: <LoginPage /> },
+  { path: "/pay/:token", element: <Suspense fallback={null}><PublicPaymentPage /></Suspense> },
+  { path: "/renew/:token", element: <Suspense fallback={null}><PublicPaymentPage /></Suspense> },
   { path: "/kb/p/:slug", element: <ArticleView publicView={true} /> },
   { path: "/app/download", element: <DownloadPage /> },
   { path: "/dashboard/*", element: <DashboardRedirect /> },

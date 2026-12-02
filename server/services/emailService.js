@@ -1,10 +1,59 @@
 import Handlebars from 'handlebars';
 import sgMail from '@sendgrid/mail';
 import nodemailer from 'nodemailer';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { getEmailTemplateByKey } from '../models/emailTemplateModel.js';
 import { getSubscriptionById } from '../models/subscriptionModel.js';
 import { getCustomerById } from '../models/customerModel.js';
+import { getPublicPaymentUrl } from './paymentService.js';
 import appDB from '../db/subsyncDB.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+/**
+ * Resolve OCS logo for emails: prefers inline CID attachment from local logo.png
+ * so it renders reliably in all email clients & localhost, falling back to COMPANY_LOGO_URL.
+ */
+export function getOcsLogoConfig() {
+    const candidatePaths = [
+        path.resolve(__dirname, '../../subsync/public/logo.png'),
+        path.resolve(__dirname, '../public/logo.png')
+    ];
+    for (const p of candidatePaths) {
+        if (fs.existsSync(p)) {
+            return {
+                logoSrc: 'cid:ocs-logo',
+                logoBuffer: fs.readFileSync(p)
+            };
+        }
+    }
+    return {
+        logoSrc: cleanEnv(process.env.COMPANY_LOGO_URL, 'https://ocs365.in/logo.png'),
+        logoBuffer: null
+    };
+}
+
+/**
+ * Ensure every outgoing HTML email includes the OCS logo header
+ */
+export function injectOcsLogoIntoEmail(html, logoSrc) {
+    if (!html || typeof html !== 'string') return html;
+    if (/cid:ocs-logo|\/logo\.png/i.test(html)) {
+        return html;
+    }
+
+    const logoHeader = `<div style="text-align: center; padding: 18px 20px 14px; background-color: #ffffff; border-bottom: 1px solid #e5e7eb;">
+    <img src="${logoSrc}" alt="Online Consultancy Services (OCS)" style="height: 44px; width: auto; display: inline-block; border: 0;" />
+</div>`;
+
+    if (/<body[^>]*>/i.test(html)) {
+        return html.replace(/(<body[^>]*>)/i, `$1\n${logoHeader}`);
+    }
+    return `${logoHeader}\n${html}`;
+}
 
 // Helper to strip inline comments from environment variables
 const cleanEnv = (val, defaultValue = '') => {
@@ -207,7 +256,8 @@ export async function renderEmailTemplate(templateKey, context) {
  * @param {Date} runAt
  * @returns {Object}
  */
-export function buildTemplateContext(subscription, customer, items, runAt) {
+export function buildTemplateContext(subscription, customer, items, runAt, options = {}) {
+    const includePaymentButton = options.includePaymentButton !== undefined ? options.includePaymentButton : true;
     const endDate = subscription.end_date ? new Date(subscription.end_date) : null;
     const startDate = subscription.start_date ? new Date(subscription.start_date) : null;
     const now = runAt || new Date();
@@ -220,6 +270,26 @@ export function buildTemplateContext(subscription, customer, items, runAt) {
     const discountType = subscription.discount_type || 'amount';
     const rounding = parseFloat(subscription.rounding || 0).toFixed(2);
     const total = parseFloat(subscription.total || 0).toFixed(2);
+
+    const subId = subscription.sub_id;
+    const paymentUrl = getPublicPaymentUrl(subId);
+
+    const payButtonHtml = `
+        <div style="text-align: center; margin: 32px 0 12px 0; padding-top: 22px; border-top: 1px dashed #d1d5db;">
+            <a href="${paymentUrl}" 
+               style="background-color: #2563eb; color: #ffffff; padding: 15px 34px; 
+                      text-decoration: none; border-radius: 8px; font-weight: bold; 
+                      font-size: 17px; display: inline-block; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.25);">
+                Pay &amp; Renew Now (${currency} ${total}) &rarr;
+            </a>
+            <p style="margin: 14px 0 10px; font-size: 15px; font-weight: 600; color: #1f2937; line-height: 1.5;">
+                Pay easily using <span style="color: #1d4ed8; font-weight: 700;">Credit Card, Debit Card, NetBanking, or UPI</span>
+            </p>
+            <div style="margin-top: 6px;">
+                <img src="https://badges.razorpay.com/badge-light.png" alt="Secured by Razorpay" width="113" height="45" style="height: 40px; width: auto; display: inline-block; border: 0;" />
+            </div>
+        </div>
+    `;
 
     // Generate complete invoice-style HTML
     const invoiceHtml = `
@@ -307,6 +377,9 @@ export function buildTemplateContext(subscription, customer, items, runAt) {
                     </table>
                 </div>
                 <div style="clear: both;"></div>
+
+                <!-- Call to Action Payment Button (only for reminders, omitted on renewal confirmation) -->
+                ${includePaymentButton ? payButtonHtml : ''}
             </div>
 
             <!-- Notes -->
@@ -329,7 +402,6 @@ export function buildTemplateContext(subscription, customer, items, runAt) {
 
     const domainName = subscription.domain_name || (items && items.length > 0 && items[0]?.service_name) || 'N/A';
     const customerName = customer?.display_name || customer?.first_name || 'Valued Customer';
-    const subId = subscription.sub_id;
     const formattedStartDate = startDate ? startDate.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'N/A';
     const formattedEndDate = endDate ? endDate.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'N/A';
     const daysLeftVal = daysLeft !== null ? daysLeft : 'N/A';
@@ -355,7 +427,9 @@ export function buildTemplateContext(subscription, customer, items, runAt) {
         invoice_html: invoiceHtml,
         // Deprecated but kept for backward compatibility
         items_table_html: invoiceHtml,
-        renewal_link: `${cleanEnv(process.env.APP_BASE_URL, 'http://localhost')}/subscriptions/${subscription.sub_id}/renew`,
+        payment_url: includePaymentButton ? paymentUrl : '',
+        payment_button: includePaymentButton ? new Handlebars.SafeString(payButtonHtml) : '',
+        renewal_link: includePaymentButton ? paymentUrl : `${cleanEnv(process.env.APP_BASE_URL, 'http://localhost')}/subscriptions/${subscription.sub_id}`,
         current_year: new Date().getFullYear(),
         company_name: companyName,
         support_email: supportEmail,
@@ -390,6 +464,35 @@ export function buildTemplateContext(subscription, customer, items, runAt) {
 export async function sendEmail({ to, subject, html, attachment_url = null, attachments = [] }) {
     if (!emailProvider) {
         throw new Error('Email provider not configured');
+    }
+
+    const { logoSrc, logoBuffer } = getOcsLogoConfig();
+    let finalHtml = injectOcsLogoIntoEmail(html, logoSrc);
+    const finalAttachments = Array.isArray(attachments) ? [...attachments] : [];
+
+    if (logoBuffer && finalHtml && finalHtml.includes('cid:ocs-logo')) {
+        const hasLogoAttachment = finalAttachments.some(
+            (a) => a?.cid === 'ocs-logo' || a?.content_id === 'ocs-logo'
+        );
+        if (!hasLogoAttachment) {
+            if (emailProvider === 'sendgrid') {
+                finalAttachments.push({
+                    content: logoBuffer.toString('base64'),
+                    filename: 'ocs-logo.png',
+                    type: 'image/png',
+                    disposition: 'inline',
+                    content_id: 'ocs-logo'
+                });
+            } else {
+                finalAttachments.push({
+                    filename: 'ocs-logo.png',
+                    content: logoBuffer,
+                    cid: 'ocs-logo',
+                    contentType: 'image/png',
+                    contentDisposition: 'inline'
+                });
+            }
+        }
     }
 
     let recipients = [];
@@ -442,7 +545,7 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
                     name: 'Online Consultancy Services (OCS)'
                 },
                 subject,
-                html,
+                html: finalHtml,
             };
 
             // Add legacy attachment if provided
@@ -452,8 +555,8 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
             }
 
             // Add generic attachments (for inline images etc)
-            if (attachments && attachments.length > 0) {
-                msg.attachments = attachments;
+            if (finalAttachments.length > 0) {
+                msg.attachments = finalAttachments;
             }
 
             const [response] = await sgMail.send(msg);
@@ -487,7 +590,7 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
                 from: `"Online Consultancy Services (OCS)" <${smtpFrom}>`,
                 to: recipients.join(', '),
                 subject,
-                html,
+                html: finalHtml,
             };
 
             if (attachment_url) {
@@ -495,8 +598,8 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
             }
 
             // Add generic attachments
-            if (attachments && attachments.length > 0) {
-                mailOptions.attachments = attachments;
+            if (finalAttachments.length > 0) {
+                mailOptions.attachments = finalAttachments;
             }
 
             const info = await transporter.sendMail(mailOptions);
@@ -568,8 +671,11 @@ export async function sendReminderEmail(subscriptionId, templateKey, runAt, opti
         // Load subscription items
         const items = await getSubscriptionItems(subscriptionId);
 
-        // Build template context
-        const context = buildTemplateContext(subscription, customer, items, runAt);
+        // Build template context (omit Pay button on renewal_confirmation emails)
+        const isRenewalConfirmation = templateKey === 'renewal_confirmation';
+        const context = buildTemplateContext(subscription, customer, items, runAt, {
+            includePaymentButton: !isRenewalConfirmation
+        });
         context.renewal_date = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
         if (options.old_end_date) {
             context.old_end_date = options.old_end_date;

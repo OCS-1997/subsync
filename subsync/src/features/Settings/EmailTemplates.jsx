@@ -67,6 +67,8 @@ const EmailTemplates = () => {
     { key: 'company_name', label: 'Company Name', description: 'Your company name', subjectPopular: true },
     { key: 'support_email', label: 'Support Email', description: 'Support email address' },
     { key: 'renewal_link', label: 'Renewal Link', description: 'Link for customer to renew subscription' },
+    { key: 'payment_url', label: 'Payment URL', description: 'Direct payment link URL (pay.ocs365.in)' },
+    { key: 'payment_button', label: 'Payment Button', description: 'Pre-styled "Pay & Renew Now" button for Razorpay' },
     { key: 'current_year', label: 'Current Year', description: 'Current year (for copyright)' },
     { key: 'items_table_html', label: 'Invoice Table', description: 'HTML table of subscription services/items' },
   ];
@@ -94,6 +96,9 @@ const EmailTemplates = () => {
       currency: '₹',
       total: '1,180.00',
       amount: '1,180.00',
+      payment_url: 'https://pay.ocs365.in/renew/sample-token',
+      renewal_link: 'https://pay.ocs365.in/renew/sample-token',
+      payment_button: '[ Pay & Renew Now Button ]',
       support_email: 'support@subsync.example.com',
       current_year: new Date().getFullYear(),
     };
