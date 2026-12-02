@@ -72,7 +72,7 @@ export default function PublicPaymentPage() {
   useEffect(() => {
     async function fetchCheckoutDetails() {
       if (!token) {
-        setError('Missing or invalid renewal link.');
+        setError('Please open the payment link sent to your email to view and pay your invoice.');
         setLoading(false);
         return;
       }

@@ -105,10 +105,19 @@ const DashboardRedirect = () => {
   return <Navigate to={targetPath} replace />;
 };
 
-const router = createBrowserRouter([
-  { path: "/", element: <LoginPage /> },
-  { path: "/pay/:token", element: <Suspense fallback={null}><PublicPaymentPage /></Suspense> },
-  { path: "/renew/:token", element: <Suspense fallback={null}><PublicPaymentPage /></Suspense> },
+const isPaySubdomain = typeof window !== 'undefined' && window.location.hostname.startsWith('pay.');
+
+const router = createBrowserRouter(
+  isPaySubdomain
+    ? [
+        { path: "/pay/:token", element: <Suspense fallback={null}><PublicPaymentPage /></Suspense> },
+        { path: "/renew/:token", element: <Suspense fallback={null}><PublicPaymentPage /></Suspense> },
+        { path: "*", element: <Suspense fallback={null}><PublicPaymentPage /></Suspense> },
+      ]
+    : [
+        { path: "/", element: <LoginPage /> },
+        { path: "/pay/:token", element: <Suspense fallback={null}><PublicPaymentPage /></Suspense> },
+        { path: "/renew/:token", element: <Suspense fallback={null}><PublicPaymentPage /></Suspense> },
   { path: "/kb/p/:slug", element: <ArticleView publicView={true} /> },
   { path: "/app/download", element: <DownloadPage /> },
   { path: "/dashboard/*", element: <DashboardRedirect /> },
@@ -283,6 +292,7 @@ const router = createBrowserRouter([
   { path: "/forbidden", element: <ForbiddenPage /> },
   // Catch-all for 404 outside dashboard
   { path: "*", element: <NotFoundPage /> }
-]);
+]
+);
 
 export default router;

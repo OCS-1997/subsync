@@ -89,6 +89,10 @@ export async function razorpayWebhookController(req, res) {
         const result = await processRazorpayWebhook(rawBody, signature);
         return res.status(200).json({ status: 'ok', result });
     } catch (error) {
+        if (error.message?.startsWith('Subscription not found:')) {
+            console.warn('[Razorpay Webhook] Ignored event for unknown subscription:', error.message);
+            return res.status(200).json({ status: 'ignored', message: error.message });
+        }
         console.error('Error processing Razorpay webhook:', error);
         return res.status(400).json({ status: 'error', message: error.message });
     }
