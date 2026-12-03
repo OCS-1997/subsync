@@ -133,6 +133,9 @@ export const PERMISSIONS = Object.freeze({
     TASKS_VIEW_ANALYTICS: 'tasks.view_analytics',
     TASKS_MANAGE_ALL: 'tasks.manage_all',
     TASKS_VIEW_ACTIVITY: 'tasks.view_activity',
+    // Payments & Billing Cycles (Admin-only)
+    PAYMENTS_VIEW: 'payments.view',
+    PAYMENTS_MANAGE: 'payments.manage',
 });
 
 export const PERMISSION_DEFINITIONS = [
@@ -259,6 +262,9 @@ export const PERMISSION_DEFINITIONS = [
     { key: PERMISSIONS.TASKS_CREATE, resource: 'tasks', action: 'create', description: 'Create tasks' },
     { key: PERMISSIONS.TASKS_ASSIGN, resource: 'tasks', action: 'assign', description: 'Assign tasks to others' },
     { key: PERMISSIONS.TASKS_MANAGE_ALL, resource: 'tasks', action: 'manage_all', description: 'Full task administration' },
+    // Payments & Billing Cycles (Admin-only)
+    { key: PERMISSIONS.PAYMENTS_VIEW, resource: 'payments', action: 'view', description: 'View payments ledger and subscription billing cycles' },
+    { key: PERMISSIONS.PAYMENTS_MANAGE, resource: 'payments', action: 'manage', description: 'Record offline payments and manage payment links' },
 ];
 
 export const DEFAULT_ROLE_PERMISSIONS = {

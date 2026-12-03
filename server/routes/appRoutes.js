@@ -50,6 +50,11 @@ import {
     getTaskCategoriesController,
     triggerDailyTaskDigestController
 } from '../controllers/taskController.js';
+import {
+    getPaymentsLedgerController,
+    getSubscriptionCyclesController,
+    recordOfflinePaymentController
+} from '../controllers/paymentController.js';
 import express from 'express';
 
 import { isAuthenticated, authorize } from '../middlewares/auth.js';
@@ -896,6 +901,11 @@ router.post('/tasks/:id/comments', isAuthenticated, authorize([PERMISSIONS.TASKS
 router.post('/tasks/:id/attachments', isAuthenticated, authorize([PERMISSIONS.TASKS_ATTACHMENTS]), uploadTaskAttachmentMiddleware.single('file'), uploadTaskAttachmentController);
 router.get('/tasks/:id/attachments/:attachmentId/download', isAuthenticated, authorize([PERMISSIONS.TASKS_ATTACHMENTS, PERMISSIONS.TASKS_VIEW], { match: 'any' }), downloadTaskAttachmentController);
 router.delete('/tasks/:id/attachments/:attachmentId', isAuthenticated, authorize([PERMISSIONS.TASKS_ATTACHMENTS]), deleteTaskAttachmentController);
+
+// Payments & Billing Cycles Module (Admin-Only RBAC)
+router.get('/payments', isAuthenticated, authorize([PERMISSIONS.PAYMENTS_VIEW]), getPaymentsLedgerController);
+router.get('/subscriptions/:id/cycles', isAuthenticated, authorize([PERMISSIONS.PAYMENTS_VIEW]), getSubscriptionCyclesController);
+router.post('/subscriptions/:id/offline-payment', isAuthenticated, authorize([PERMISSIONS.PAYMENTS_MANAGE]), recordOfflinePaymentController);
 
 export default router;
 

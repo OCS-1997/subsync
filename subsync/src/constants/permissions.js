@@ -137,6 +137,9 @@ export const PERMISSIONS = Object.freeze({
   TASKS_VIEW_ANALYTICS: 'tasks.view_analytics',
   TASKS_MANAGE_ALL: 'tasks.manage_all',
   TASKS_VIEW_ACTIVITY: 'tasks.view_activity',
+  // Payments & Billing Cycles (Admin-only)
+  PAYMENTS_VIEW: 'payments.view',
+  PAYMENTS_MANAGE: 'payments.manage',
 });
 
 export const PAGE_PERMISSIONS = {
@@ -158,6 +161,7 @@ export const PAGE_PERMISSIONS = {
   leaves: PERMISSIONS.LEAVES_VIEW,
   adminLeaves: PERMISSIONS.LEAVES_MANAGE_TYPES,
   holidays: PERMISSIONS.HOLIDAYS_MANAGE,
+  payments: PERMISSIONS.PAYMENTS_VIEW,
 };
 
 

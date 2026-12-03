@@ -76,6 +76,7 @@ import ForbiddenPage from '@/pages/ForbiddenPage.jsx';
 import PhoneDirectory from '@/features/PhoneDirectory/pages/PhoneDirectory.jsx';
 import DownloadPage from '@/features/Download/DownloadPage.jsx';
 const PublicPaymentPage = lazy(() => import('@/features/Payment/PublicPaymentPage.jsx'));
+const PaymentsPage = lazy(() => import('@/features/Payment/PaymentsPage.jsx'));
 import AppraisalForm from '@/features/Appraisals/pages/AppraisalForm.jsx';
 import AdminAppraisalManager from '@/features/Appraisals/pages/AdminAppraisalManager.jsx';
 import AdminAppraisalSubmissions from '@/features/Appraisals/pages/AdminAppraisalSubmissions.jsx';
@@ -155,6 +156,7 @@ const router = createBrowserRouter(
       { path: "subscriptions/*", element: <PermissionGate required={PERMISSIONS.SUBSCRIPTIONS_VIEW}><SubscriptionsPage /></PermissionGate> },
       { path: "subscriptions/add", element: <PermissionGate required={PERMISSIONS.SUBSCRIPTIONS_CREATE}><AddSubscription /></PermissionGate> },
       { path: "subscriptions/archived", element: <PermissionGate required={PERMISSIONS.SUBSCRIPTIONS_VIEW}><ArchivedSubscriptions /></PermissionGate> },
+      { path: "payments", element: <PermissionGate required={PERMISSIONS.PAYMENTS_VIEW}><Suspense fallback={null}><PaymentsPage /></Suspense></PermissionGate> },
       { path: "subscriptions/:id", element: <PermissionGate required={PERMISSIONS.SUBSCRIPTIONS_VIEW}><ViewSubscriptionPage /></PermissionGate> },
       { path: "subscriptions/:id/edit", element: <PermissionGate required={PERMISSIONS.SUBSCRIPTIONS_UPDATE}><EditSubscription /></PermissionGate> },
 

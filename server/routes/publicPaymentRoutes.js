@@ -5,7 +5,8 @@ import {
     razorpayWebhookController,
     getSubscriptionPaymentLinkController
 } from '../controllers/paymentController.js';
-import { isAuthenticated } from '../middlewares/auth.js';
+import { isAuthenticated, authorize } from '../middlewares/auth.js';
+import { PERMISSIONS } from '../constants/permissions.js';
 
 const router = express.Router();
 
@@ -25,6 +26,6 @@ router.post('/public/pay/webhook', razorpayWebhookController);
 // Authenticated Internal Routes (Subsync CRM)
 // ==========================================
 // Staff can view or copy payment link for any subscription
-router.get('/subscriptions/:id/payment-link', isAuthenticated, getSubscriptionPaymentLinkController);
+router.get('/subscriptions/:id/payment-link', isAuthenticated, authorize(PERMISSIONS.PAYMENTS_VIEW), getSubscriptionPaymentLinkController);
 
 export default router;

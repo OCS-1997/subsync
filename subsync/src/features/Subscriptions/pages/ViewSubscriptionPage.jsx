@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
-import { ArrowLeft, Edit, Trash2, RefreshCw } from "lucide-react";
+import { ArrowLeft, Edit, Trash2, RefreshCw, Link2, MessageCircle, Banknote, History, FileText } from "lucide-react";
 import { toast } from '@/utils/toast';
 
 import api from "@/lib/axiosInstance.js";
@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogD
 import { usePermissions } from "@/context/PermissionsContext.jsx";
 import { PERMISSIONS } from "@/constants/permissions.js";
 import RenewSubscriptionModal from "@/features/Dashboard/components/RenewSubscriptionModal.jsx";
+import { BillingCyclesTab, RecordOfflinePaymentModal } from "../components/SubscriptionPaymentsPanel.jsx";
 
 import ViewSubscription from "./ViewSubscription.jsx";
 
@@ -23,7 +24,10 @@ export default function ViewSubscriptionPage() {
 
   const [loading, setLoading] = useState(true);
   const [subscription, setSubscription] = useState(null);
+  const [activeTab, setActiveTab] = useState("details");
   const [isRenewModalOpen, setIsRenewModalOpen] = useState(false);
+  const [isOfflineModalOpen, setIsOfflineModalOpen] = useState(false);
+  const [copyingLink, setCopyingLink] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteConfirmValue, setDeleteConfirmValue] = useState("");
 
@@ -103,6 +107,38 @@ export default function ViewSubscriptionPage() {
   const domainName = subscription.domain_name || "";
 
   const canDelete = hasPermission(PERMISSIONS.SUBSCRIPTIONS_DELETE);
+  const canViewPayments = hasPermission(PERMISSIONS.PAYMENTS_VIEW);
+  const canManagePayments = hasPermission(PERMISSIONS.PAYMENTS_MANAGE);
+
+  const handleCopyPaymentLink = async () => {
+    try {
+      setCopyingLink(true);
+      const res = await api.get(`/subscriptions/${id}/payment-link`);
+      const url = res.data?.payment_url;
+      if (!url) throw new Error("Could not generate payment link");
+      await navigator.clipboard.writeText(url);
+      toast.success("Payment link copied to clipboard");
+    } catch (e) {
+      toast.error(e.normalizedMessage || e.message || "Failed to copy payment link");
+    } finally {
+      setCopyingLink(false);
+    }
+  };
+
+  const handleShareWhatsApp = async () => {
+    try {
+      setCopyingLink(true);
+      const res = await api.get(`/subscriptions/${id}/payment-link`);
+      const url = res.data?.payment_url;
+      if (!url) throw new Error("Could not generate payment link");
+      const text = `Hi ${subscription.customer_name || ''}, please renew your subscription for ${domainName || id} (₹${parseFloat(subscription.total || 0).toLocaleString('en-IN')}) using this secure link: ${url}`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+    } catch (e) {
+      toast.error(e.normalizedMessage || e.message || "Failed to open WhatsApp share");
+    } finally {
+      setCopyingLink(false);
+    }
+  };
 
   return (
     <div className="w-full h-full bg-slate-50 dark:bg-slate-950 overflow-y-auto">
@@ -122,23 +158,58 @@ export default function ViewSubscriptionPage() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {canViewPayments && (
+              <>
+                <Button
+                  size="lg"
+                  variant="outline"
+                  onClick={handleCopyPaymentLink}
+                  disabled={copyingLink}
+                  className="rounded-[1.2rem] px-5 h-12 font-bold text-xs border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-all"
+                >
+                  <Link2 className="w-4 h-4 mr-2" />
+                  Copy Pay Link
+                </Button>
+                <Button
+                  size="lg"
+                  variant="outline"
+                  onClick={handleShareWhatsApp}
+                  disabled={copyingLink}
+                  className="rounded-[1.2rem] px-5 h-12 font-bold text-xs border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-all"
+                >
+                  <MessageCircle className="w-4 h-4 mr-2" />
+                  WhatsApp Link
+                </Button>
+              </>
+            )}
+            {canManagePayments && (
+              <Button
+                size="lg"
+                variant="outline"
+                onClick={() => setIsOfflineModalOpen(true)}
+                className="rounded-[1.2rem] px-5 h-12 font-bold text-xs border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
+              >
+                <Banknote className="w-4 h-4 mr-2" />
+                Record Payment
+              </Button>
+            )}
             <Button
               size="lg"
               variant="outline"
               onClick={() => setIsRenewModalOpen(true)}
-              className="rounded-[1.2rem] px-8 h-14 font-black uppercase tracking-widest text-[11px] border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 active:scale-95 transition-all shadow-sm"
+              className="rounded-[1.2rem] px-6 h-12 font-black uppercase tracking-widest text-[11px] border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 active:scale-95 transition-all shadow-sm"
             >
-              <RefreshCw className="w-4 h-4 mr-3" />
+              <RefreshCw className="w-4 h-4 mr-2" />
               Renew
             </Button>
             <Button
               size="lg"
               variant="outline"
               onClick={handleEdit}
-              className="rounded-[1.2rem] px-8 h-14 font-black uppercase tracking-widest text-[11px] border-gray-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition-all"
+              className="rounded-[1.2rem] px-6 h-12 font-black uppercase tracking-widest text-[11px] border-gray-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition-all"
             >
-              <Edit className="w-4 h-4 mr-3" />
+              <Edit className="w-4 h-4 mr-2" />
               Edit
             </Button>
             {canDelete && (
@@ -146,9 +217,9 @@ export default function ViewSubscriptionPage() {
                 size="lg"
                 variant="destructive"
                 onClick={openDeleteDialog}
-                className="rounded-[1.2rem] px-8 h-14 font-black uppercase tracking-widest text-[11px] shadow-xl shadow-red-500/20 active:scale-95 transition-all"
+                className="rounded-[1.2rem] px-6 h-12 font-black uppercase tracking-widest text-[11px] shadow-xl shadow-red-500/20 active:scale-95 transition-all"
               >
-                <Trash2 className="w-4 h-4 mr-3" />
+                <Trash2 className="w-4 h-4 mr-2" />
                 Delete
               </Button>
             )}
@@ -156,15 +227,53 @@ export default function ViewSubscriptionPage() {
         </div>
       </header>
 
-      <div className="max-w-[1600px] mx-auto p-10">
-        <ViewSubscription
-          subscription={subscription}
-          onEdit={handleEdit}
-          onDelete={canDelete ? openDeleteDialog : undefined}
-          onRenew={() => setIsRenewModalOpen(true)}
-          showActions={false}
-        />
+      <div className="max-w-[1600px] mx-auto p-6 sm:p-10 space-y-6">
+        {canViewPayments && (
+          <div className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <button
+              onClick={() => setActiveTab("details")}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+                activeTab === "details"
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Subscription Details
+            </button>
+            <button
+              onClick={() => setActiveTab("cycles")}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+                activeTab === "cycles"
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <History className="w-3.5 h-3.5" />
+              Billing Cycles
+            </button>
+          </div>
+        )}
+
+        {activeTab === "cycles" && canViewPayments ? (
+          <BillingCyclesTab subscription={subscription} />
+        ) : (
+          <ViewSubscription
+            subscription={subscription}
+            onEdit={handleEdit}
+            onDelete={canDelete ? openDeleteDialog : undefined}
+            onRenew={() => setIsRenewModalOpen(true)}
+            showActions={false}
+          />
+        )}
       </div>
+
+      <RecordOfflinePaymentModal
+        isOpen={isOfflineModalOpen}
+        onClose={() => setIsOfflineModalOpen(false)}
+        subscription={subscription}
+        onSuccess={() => fetchSubscription()}
+      />
 
       <RenewSubscriptionModal
         isOpen={isRenewModalOpen}

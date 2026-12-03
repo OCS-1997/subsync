@@ -39,6 +39,7 @@ const sidebarItems = [
   // CUSTOMER
   { path: 'dashboard/customers', title: 'Customers', icon: 'person', icon_type: 'material', permission: PERMISSIONS.CUSTOMERS_VIEW, folder: 'CUSTOMER' },
   { path: 'dashboard/subscriptions', title: 'Subscriptions', icon: 'subscriptions', icon_type: 'material', permission: PERMISSIONS.SUBSCRIPTIONS_VIEW, folder: 'CUSTOMER' },
+  { path: 'dashboard/payments', title: 'Payments', icon: 'payments', icon_type: 'material', permission: PERMISSIONS.PAYMENTS_VIEW, folder: 'CUSTOMER' },
   { path: 'dashboard/domains', title: 'Domains', icon: 'language', icon_type: 'material', permission: PERMISSIONS.DOMAINS_VIEW, folder: 'CUSTOMER' },
   // SERVICES
   { path: 'dashboard/services', title: 'Services', icon: 'shop', icon_type: 'material', permission: PERMISSIONS.SERVICES_VIEW, folder: 'SERVICES' },

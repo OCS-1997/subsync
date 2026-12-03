@@ -6,6 +6,12 @@ import {
     getPublicPaymentUrl
 } from '../services/paymentService.js';
 import { getSubscriptionById } from '../models/subscriptionModel.js';
+import {
+    getPaymentsLedger,
+    getSubscriptionBillingCycles,
+    recordOfflinePayment
+} from '../models/paymentModel.js';
+import { logActivity } from '../models/activityLogModel.js';
 
 /**
  * GET /api/public/pay/details/:token
@@ -121,5 +127,108 @@ export async function getSubscriptionPaymentLinkController(req, res) {
     } catch (error) {
         console.error('Error generating payment link:', error);
         return res.status(500).json({ success: false, error: error.message });
+    }
+}
+
+/**
+ * GET /api/payments
+ * Admin-only ledger of all payments with search, filters, and pagination
+ */
+export async function getPaymentsLedgerController(req, res) {
+    try {
+        const { search, status, gateway, startDate, endDate, subId, customerId, page, limit } = req.query;
+        const result = await getPaymentsLedger({
+            search,
+            status,
+            gateway,
+            startDate,
+            endDate,
+            subId,
+            customerId,
+            page,
+            limit
+        });
+
+        return res.status(200).json({
+            success: true,
+            ...result
+        });
+    } catch (error) {
+        console.error('Error fetching payments ledger:', error);
+        return res.status(500).json({ success: false, error: error.message || 'Failed to load payments' });
+    }
+}
+
+/**
+ * GET /api/subscriptions/:id/cycles
+ * Admin-only billing cycles history for a subscription
+ */
+export async function getSubscriptionCyclesController(req, res) {
+    try {
+        const { id } = req.params;
+        const cycles = await getSubscriptionBillingCycles(id);
+        return res.status(200).json({
+            success: true,
+            cycles
+        });
+    } catch (error) {
+        console.error('Error fetching subscription billing cycles:', error);
+        return res.status(500).json({ success: false, error: error.message || 'Failed to load billing cycles' });
+    }
+}
+
+/**
+ * POST /api/subscriptions/:id/offline-payment
+ * Record an offline/bank transfer payment, mark cycle paid, and renew subscription
+ */
+export async function recordOfflinePaymentController(req, res) {
+    try {
+        const { id } = req.params;
+        const {
+            amount,
+            gateway = 'bank_transfer',
+            payment_method = 'neft',
+            reference_number = '',
+            paid_at = null,
+            notes = '',
+            send_email = true
+        } = req.body || {};
+
+        const result = await recordOfflinePayment({
+            subId: id,
+            amount,
+            gateway,
+            paymentMethod: payment_method,
+            referenceNumber: reference_number,
+            paidAt: paid_at,
+            notes,
+            sendEmail: send_email,
+            userId: req.user?.username || req.user?.id || 'admin'
+        });
+
+        if (req.user?.username) {
+            await logActivity({
+                username: req.user.username,
+                action: 'RECORD_OFFLINE_PAYMENT',
+                resourceType: 'Payment',
+                resourceId: result.payment_id,
+                ipAddress: req.ip,
+                details: {
+                    sub_id: id,
+                    amount,
+                    payment_method,
+                    reference_number,
+                    new_end_date: result.new_end_date
+                }
+            });
+        }
+
+        return res.status(200).json({
+            ...result,
+            message: 'Payment recorded and subscription renewed'
+        });
+    } catch (error) {
+        console.error('Error recording offline payment:', error);
+        return res.status(400).json({ success: false, error: error.message || 'Failed to record payment' });
     }
 }
