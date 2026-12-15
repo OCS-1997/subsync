@@ -328,7 +328,7 @@ export default function DCRForm() {
   }
 
   return (
-    <div className="container py-8 max-w mx-auto px-4 md:px-0">
+    <div className="container py-4 sm:py-8 mx-auto px-3 sm:px-4 md:px-0">
       <div className="mb-6">
         <Breadcrumb
           items={[
@@ -414,7 +414,7 @@ export default function DCRForm() {
               <RadioGroup
                 value={formData.communication_mode}
                 onValueChange={(value) => setFormData(prev => ({ ...prev, communication_mode: value }))}
-                className="flex gap-8"
+                className="flex flex-wrap gap-4 sm:gap-8"
               >
                 <div className="flex items-center space-x-2 group">
                   <RadioGroupItem value="phone_call" id="comm_phone" className="border-gray-300 dark:border-slate-700 data-[state=checked]:border-blue-500 data-[state=checked]:text-blue-500" />
@@ -439,7 +439,7 @@ export default function DCRForm() {
               <RadioGroup
                 value={formData.call_type}
                 onValueChange={(value) => setFormData(prev => ({ ...prev, call_type: value }))}
-                className="flex gap-8"
+                className="flex flex-wrap gap-4 sm:gap-8"
               >
                 <div className="flex items-center space-x-2 group">
                   <RadioGroupItem value="incoming" id="incoming" className="border-gray-300 dark:border-slate-700 data-[state=checked]:border-blue-500 data-[state=checked]:text-blue-500" />
@@ -472,7 +472,7 @@ export default function DCRForm() {
               <RadioGroup
                 value={isExistingCustomer ? "existing" : "new"}
                 onValueChange={(value) => handleCustomerToggle(value === "existing")}
-                className="flex gap-8"
+                className="flex flex-wrap gap-4 sm:gap-8"
               >
                 <div className="flex items-center space-x-2 group">
                   <RadioGroupItem value="existing" id="existing-customer" className="border-gray-300 dark:border-slate-700 data-[state=checked]:border-indigo-500 data-[state=checked]:text-indigo-500" />
@@ -583,7 +583,7 @@ export default function DCRForm() {
                 <RadioGroup
                   value={isExistingContact ? "existing" : "new"}
                   onValueChange={(value) => handleContactToggle(value === "existing")}
-                  className="flex gap-8"
+                  className="flex flex-wrap gap-4 sm:gap-8"
                 >
                   <div className="flex items-center space-x-2 group">
                     <RadioGroupItem value="existing" id="existing-contact" className="border-gray-300 dark:border-slate-700 data-[state=checked]:border-emerald-500 data-[state=checked]:text-emerald-500" />

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
 import CallLogPrompt from '@/components/CallLogPrompt/CallLogPrompt';
 import { initializeCallLogMonitoring, requestCallLogPermissions, requestNotificationPermission, showCallLogNotification } from '@/components/CallLogPrompt/services/androidCallLogService';
 import { storeRecentCall } from '@/components/CallLogPrompt/services/callLogService';
@@ -10,23 +11,26 @@ import { storeRecentCall } from '@/components/CallLogPrompt/services/callLogServ
  * This component should be mounted in App.jsx or a high-level layout
  */
 export default function CallLogManager() {
+    const isNativeCapacitor = Capacitor.isNativePlatform();
     const [currentCall, setCurrentCall] = useState(null);
     const [promptOpen, setPromptOpen] = useState(false);
     const [permissionsGranted, setPermissionsGranted] = useState(false);
 
-    // Request permissions on mount
+    // Request permissions on mount (skip on native Capacitor; CallDetectorManager handles native)
     useEffect(() => {
+        if (isNativeCapacitor) return;
         const initPermissions = async () => {
             const callLogPermission = await requestCallLogPermissions();
-            const notificationPermission = await requestNotificationPermission();
+            await requestNotificationPermission();
             setPermissionsGranted(callLogPermission);
         };
 
         initPermissions();
-    }, []);
+    }, [isNativeCapacitor]);
 
     // Initialize call monitoring
     useEffect(() => {
+        if (isNativeCapacitor) return;
         // In development, always initialize (for testing)
         // In production, only initialize if permissions granted
         const isDevelopment = import.meta.env.DEV;

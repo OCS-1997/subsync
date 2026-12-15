@@ -41,6 +41,8 @@ public class CallOverlayService extends Service {
     public static final String EXTRA_CALL_ID = "subsync_call_id";
     private WindowManager windowManager;
     private View overlayView;
+    private final Handler autoDismissHandler = new Handler(Looper.getMainLooper());
+    private Runnable autoDismissRunnable;
 
     @Override
     public void onCreate() {
@@ -156,10 +158,14 @@ public class CallOverlayService extends Service {
                     showOverlay(resultNumber, resultDuration, resultType, resultName, resultCompany, resultEntityType, finalCallId);
                     
                     // Auto-dismiss after 60 seconds to prevent blocking future calls
-                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    if (autoDismissRunnable != null) {
+                        autoDismissHandler.removeCallbacks(autoDismissRunnable);
+                    }
+                    autoDismissRunnable = () -> {
                         removeOverlay();
                         stopSelf();
-                    }, 60000);
+                    };
+                    autoDismissHandler.postDelayed(autoDismissRunnable, 60000);
                 });
             }).start();
         }
@@ -214,8 +220,12 @@ public class CallOverlayService extends Service {
                 layoutFlag = WindowManager.LayoutParams.TYPE_PHONE;
             }
 
+            float density = appContext.getResources().getDisplayMetrics().density;
+            int screenWidth = appContext.getResources().getDisplayMetrics().widthPixels;
+            int overlayWidth = Math.min((int) (screenWidth * 0.92), (int) (420 * density));
+
             WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-                    (int) (appContext.getResources().getDisplayMetrics().widthPixels * 0.96),
+                    overlayWidth,
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     layoutFlag,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE 
@@ -247,7 +257,7 @@ public class CallOverlayService extends Service {
             
             if (tvInitials != null) {
                 if (hasName) {
-                    tvInitials.setText(name.substring(0, 1).toUpperCase());
+                    tvInitials.setText(name.trim().substring(0, 1).toUpperCase());
                 } else {
                     tvInitials.setText("U");
                 }
@@ -345,7 +355,7 @@ public class CallOverlayService extends Service {
             
             if (tvInitials != null) {
                 if (hasName) {
-                    tvInitials.setText(name.substring(0, 1).toUpperCase());
+                    tvInitials.setText(name.trim().substring(0, 1).toUpperCase());
                 } else {
                     tvInitials.setText("U");
                 }
@@ -416,12 +426,15 @@ public class CallOverlayService extends Service {
                         initialTouchY = event.getRawY();
                         return false; 
                     case MotionEvent.ACTION_MOVE:
-                        params.y = (int) (initialY + (initialTouchY - event.getRawY()));
-                        windowManager.updateViewLayout(overlayView, params);
+                        params.y = (int) (initialY + (event.getRawY() - initialTouchY));
+                        if (overlayView != null) {
+                            windowManager.updateViewLayout(overlayView, params);
+                        }
                         return true;
                     case MotionEvent.ACTION_UP:
-                        if (Math.abs(initialTouchY - event.getRawY()) > swipeThreshold)
-                            dismissWithAnimation(params, (initialTouchY - event.getRawY()) > 0);
+                        float deltaY = event.getRawY() - initialTouchY;
+                        if (Math.abs(deltaY) > swipeThreshold)
+                            dismissWithAnimation(params, deltaY < 0);
                         else
                             snapBack(params);
                         return true;
@@ -432,7 +445,7 @@ public class CallOverlayService extends Service {
     }
 
     private void dismissWithAnimation(WindowManager.LayoutParams params, boolean toUp) {
-        float targetY = toUp ? getResources().getDisplayMetrics().heightPixels : -getResources().getDisplayMetrics().heightPixels;
+        float targetY = toUp ? -getResources().getDisplayMetrics().heightPixels : getResources().getDisplayMetrics().heightPixels;
         ObjectAnimator animator = ObjectAnimator.ofInt(params, "y", params.y, (int) targetY);
         animator.setDuration(300);
         animator.addUpdateListener(animation -> {
@@ -499,6 +512,10 @@ public class CallOverlayService extends Service {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        if (autoDismissRunnable != null) {
+            autoDismissHandler.removeCallbacks(autoDismissRunnable);
+            autoDismissRunnable = null;
+        }
         removeOverlay();
     }
 

@@ -268,9 +268,10 @@ export default function PostCallDialog({ lastCall: incomingCall }) {
             style={{
               position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 9999,
               maxWidth: 520, margin: '0 auto',
+              maxHeight: '88dvh', overflowY: 'auto', WebkitOverflowScrolling: 'touch',
               background: 'linear-gradient(160deg,#13131f 0%,#0c0c18 100%)',
               borderRadius: '28px 28px 0 0',
-              padding: '8px 18px 44px',
+              padding: '8px 16px max(28px, env(safe-area-inset-bottom, 28px))',
               boxShadow: '0 -16px 80px rgba(0,0,0,0.75), 0 0 0 1px rgba(255,255,255,0.06)',
               fontFamily: 'inherit',
             }}
@@ -378,9 +379,10 @@ export default function PostCallDialog({ lastCall: incomingCall }) {
                       <div style={{ flex:1, minWidth:0 }}>
                         {/* ── HEADLINE: "Name — Number" or "Number" ── */}
                         <p style={{
-                          color:'#fff', fontSize: hasName ? 17 : 15, fontWeight:800,
+                          color:'#fff', fontSize: hasName ? 16 : 15, fontWeight:800,
                           margin:'0 0 3px', lineHeight:1.25,
-                          overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap',
+                          wordBreak:'break-word',
+                          display:'-webkit-box', WebkitLineClamp:2, WebkitBoxOrient:'vertical', overflow:'hidden',
                           letterSpacing: hasName ? '-0.01em' : '0.01em',
                         }}>
                           {headline}
@@ -512,7 +514,7 @@ export default function PostCallDialog({ lastCall: incomingCall }) {
                               width:'100%', boxSizing:'border-box', outline:'none',
                               background:glass(0.07), border:'1px solid rgba(255,255,255,0.1)',
                               borderRadius:10, padding:'10px 12px', color:'#fff',
-                              fontSize:14, fontWeight:600, marginBottom:8,
+                              fontSize:16, fontWeight:600, marginBottom:8,
                               fontFamily:'inherit',
                             }}
                             onFocus={e => e.target.style.borderColor='rgba(96,165,250,0.5)'}
@@ -529,7 +531,7 @@ export default function PostCallDialog({ lastCall: incomingCall }) {
                                 width:'100%', boxSizing:'border-box', outline:'none',
                                 background:glass(0.07), border:'1px solid rgba(255,255,255,0.1)',
                                 borderRadius:10, padding:'10px 12px 10px 32px', color:'#fff',
-                                fontSize:14, fontWeight:600,
+                                fontSize:16, fontWeight:600,
                                 fontFamily:'inherit',
                               }}
                               onFocus={e => e.target.style.borderColor='rgba(96,165,250,0.5)'}
@@ -614,7 +616,7 @@ export default function PostCallDialog({ lastCall: incomingCall }) {
                           width:'100%', boxSizing:'border-box', resize:'none', outline:'none',
                           background:glass(0.05), border:'1px solid rgba(255,255,255,0.08)',
                           borderRadius:16, padding:'12px 14px',
-                          color:'#fff', fontSize:14, lineHeight:1.55, fontFamily:'inherit',
+                          color:'#fff', fontSize:16, lineHeight:1.5, fontFamily:'inherit',
                           transition:'border-color 0.2s',
                         }}
                         onFocus={e => e.target.style.borderColor='rgba(167,139,250,0.4)'}

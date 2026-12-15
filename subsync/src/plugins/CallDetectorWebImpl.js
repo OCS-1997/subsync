@@ -9,17 +9,6 @@
  *     detail: { phoneNumber: '9843012769', duration: 120, callType: 'incoming' }
  *   }));
  */
-/**
- * CallDetectorWebImpl — Web fallback for the CallDetector plugin.
- *
- * On browsers (during development), the native plugin doesn't exist.
- * This stub makes it safe to import and use the plugin without crashing.
- *
- * To test the popup during web development, dispatch a custom event:
- *   window.dispatchEvent(new CustomEvent('dev:callEnded', {
- *     detail: { phoneNumber: '9843012769', duration: 120, callType: 'incoming' }
- *   }));
- */
 export class CallDetectorWebImpl {
   async startListening() {
     console.debug('[CallDetector] Web stub: startListening (no-op on web)');
@@ -71,6 +60,14 @@ export class CallDetectorWebImpl {
   }
 
   async requestOverlayPermission() {
+    return {};
+  }
+
+  async checkBatteryOptimization() {
+    return { isIgnoring: true }; // no-op on web
+  }
+
+  async requestIgnoreBatteryOptimization() {
     return {};
   }
 

@@ -1,8 +1,16 @@
 import axios from 'axios';
+import { Capacitor } from '@capacitor/core';
 import { getStorageItem } from '../utils/storage';
 
+const DEFAULT_PROD_API_URL = 'https://ocs365.in/api';
+const envApiUrl = import.meta.env.VITE_API_URL;
+const resolvedBaseUrl =
+  Capacitor.isNativePlatform() && (!envApiUrl || envApiUrl.startsWith('/'))
+    ? (import.meta.env.VITE_MOBILE_API_URL || DEFAULT_PROD_API_URL)
+    : (envApiUrl || DEFAULT_PROD_API_URL);
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'https://ocs365.in/api', // Use prod URL as safe default
+  baseURL: resolvedBaseUrl, // Use prod URL as safe default (and for native Capacitor when VITE_API_URL is relative)
   timeout: 30000, // 30 second timeout to prevent perpetual "Processing" state
 });
 

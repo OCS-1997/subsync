@@ -33,7 +33,8 @@ export function useCallDetector() {
     const entityType = safeData.entityType || '';
     const duration = Number(safeData.duration ?? safeData.callDuration ?? 0) || 0;
     const callType = safeData.callType || safeData.type || 'incoming';
-    return { phoneNumber, duration, callType, name, company, entityType };
+    const callId = safeData.callId || null;
+    return { phoneNumber, duration, callType, name, company, entityType, callId };
   }, []);
 
   const toCallsArray = useCallback((pending) => {
@@ -170,7 +171,8 @@ export function useCallDetector() {
     }));
   }, [normalizeCallPayload]);
 
-  const getCallFingerprint = useCallback(({ phoneNumber, duration, callType }) => {
+  const getCallFingerprint = useCallback(({ callId, phoneNumber, duration, callType }) => {
+    if (callId) return `id:${callId}`;
     return `${phoneNumber || 'unknown'}|${Number(duration) || 0}|${callType || 'incoming'}`;
   }, []);
 
@@ -244,7 +246,11 @@ export function useCallDetector() {
       if (!isNative) return;
       try {
         const handle = await CallDetector.addListener('callEnded', async (data) => {
-          if (mounted) handleCallData(data);
+          if (!mounted) return;
+          const normalized = normalizeCallPayload(data);
+          const fp = getCallFingerprint(normalized);
+          processedPendingRef.current.add(fp);
+          handleCallData(normalized);
         });
 
         const pendingHandle = await CallDetector.addListener('pendingCallsAdded', () => {

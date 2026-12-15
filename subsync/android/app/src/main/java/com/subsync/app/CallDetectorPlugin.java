@@ -61,7 +61,7 @@ public class CallDetectorPlugin extends Plugin {
             notificationGranted = hasPermission(Manifest.permission.POST_NOTIFICATIONS);
         }
 
-        result.put("phone", (phoneGranted && callLogGranted && contactsGranted && outgoingGranted && notificationGranted) ? "granted" : "denied");
+        result.put("phone", (phoneGranted && callLogGranted && contactsGranted && outgoingGranted) ? "granted" : "denied");
         result.put("readPhoneState", phoneGranted ? "granted" : "denied");
         result.put("readCallLog", callLogGranted ? "granted" : "denied");
         result.put("readContacts", contactsGranted ? "granted" : "denied");
@@ -87,7 +87,7 @@ public class CallDetectorPlugin extends Plugin {
             notificationGranted = getPermissionState("notifications") == PermissionState.GRANTED;
         }
 
-        result.put("phone", (phoneGranted && notificationGranted) ? "granted" : "denied");
+        result.put("phone", phoneGranted ? "granted" : "denied");
         result.put("readPhoneState", hasPermission(Manifest.permission.READ_PHONE_STATE) ? "granted" : "denied");
         result.put("readCallLog", hasPermission(Manifest.permission.READ_CALL_LOG) ? "granted" : "denied");
         result.put("readContacts", hasPermission(Manifest.permission.READ_CONTACTS) ? "granted" : "denied");

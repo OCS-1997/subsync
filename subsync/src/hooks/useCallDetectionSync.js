@@ -1,10 +1,19 @@
 import { useEffect } from 'react';
 import { useSelector } from 'react-redux';
-import { registerPlugin, Capacitor } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
 import api from '../lib/axiosInstance';
-import { getStorageItem } from '../utils/storage';
+import { getStorageItem, getStorageItemAsync } from '../utils/storage';
+import { CallDetector } from '../plugins/CallDetectorPlugin';
 
-const CallDetector = registerPlugin('CallDetector');
+const DEFAULT_PROD_API_URL = 'https://ocs365.in/api';
+
+function resolveNativeApiUrl() {
+  const envApiUrl = import.meta.env.VITE_API_URL;
+  if (!envApiUrl || envApiUrl.startsWith('/')) {
+    return import.meta.env.VITE_MOBILE_API_URL || DEFAULT_PROD_API_URL;
+  }
+  return envApiUrl;
+}
 
 /**
  * Perform the actual sync of directory entries to the native Android layer.
@@ -14,8 +23,8 @@ export const syncContactsToNative = async () => {
   
   try {
     // Sync API URL and authentication token to the native side first
-    const token = getStorageItem('subsync_token');
-    const apiUrl = import.meta.env.VITE_API_URL || 'https://ocs365.in/api';
+    const token = getStorageItem('subsync_token') || (await getStorageItemAsync('subsync_token'));
+    const apiUrl = resolveNativeApiUrl();
     
     await CallDetector.setApiConfig({ apiUrl, token });
     console.log('[CallDetection] Synced API config to native.');
