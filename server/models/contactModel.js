@@ -43,7 +43,7 @@ const createContact = async (contactData) => {
 
         await appDB.query(query, [
             contact_id,
-            domain_id,
+            domain_id || null,
             domain_free_text,
             company_name,
             salutation,
@@ -216,6 +216,8 @@ const updateContact = async (contact_id, updateData) => {
             fields.push(`${key} = ?`);
             if (key === 'date_of_birth') {
                 values.push(formatMySQLDate(updateData[key]));
+            } else if (key === 'domain_id') {
+                values.push(updateData[key] || null);
             } else {
                 values.push(updateData[key]);
             }

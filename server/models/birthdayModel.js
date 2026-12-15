@@ -10,7 +10,17 @@ export async function getUpcomingBirthdays() {
     const today = new Date();
     const todayYear = today.getFullYear();
 
-    // Fetch all birthdays from the persisted table (already deduplicated by sync)
+    // Build MM-DD strings for today and the next 7 days to filter in SQL
+    // instead of querying the entire birthdays table
+    const mmddList = [];
+    for (let i = 0; i <= 7; i++) {
+        const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        mmddList.push(`${mm}-${dd}`);
+    }
+
+    // Fetch only birthdays falling within the next 7 days
     const [rows] = await appDB.query(
         `SELECT b.id,
                 b.name,
@@ -28,8 +38,11 @@ export async function getUpcomingBirthdays() {
              ON b.customer_id COLLATE utf8mb4_unicode_ci = c.customer_id COLLATE utf8mb4_unicode_ci
          LEFT JOIN users u
              ON b.user_id COLLATE utf8mb4_unicode_ci = u.username COLLATE utf8mb4_unicode_ci
-         WHERE (b.type != 'user' OR (u.is_active = 1 AND u.is_active IS NOT NULL))
-         ORDER BY b.type, b.name`
+         WHERE b.date_of_birth IS NOT NULL
+           AND DATE_FORMAT(b.date_of_birth, '%m-%d') IN (${mmddList.map(() => '?').join(',')})
+           AND (b.type != 'user' OR (u.is_active = 1 AND u.is_active IS NOT NULL))
+         ORDER BY b.type, b.name`,
+        mmddList
     );
 
     const allBirthdays = [];
@@ -434,6 +447,30 @@ export async function syncBirthdays() {
             if (!validContactKeys.has(key)) {
                 await appDB.query(`DELETE FROM birthdays WHERE id = ?`, [record.id]);
             }
+        }
+
+        // Sync standalone contacts from contacts table (public contacts with DOB & email)
+        const [standaloneContacts] = await appDB.query(
+            `SELECT first_name, last_name, email, date_of_birth
+             FROM contacts
+             WHERE date_of_birth IS NOT NULL
+               AND (is_private = 0 OR is_private IS NULL)
+               AND email IS NOT NULL
+               AND email != ''`
+        );
+
+        for (const contact of standaloneContacts) {
+            await saveBirthday({
+                user_id: null,
+                customer_id: null,
+                contact_person_index: null,
+                date_of_birth: contact.date_of_birth,
+                email: contact.email,
+                name: `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || contact.email,
+                type: 'contact_person',
+                email_send: true,
+                include_in_communication: true
+            });
         }
 
         return { success: true, message: 'Birthdays synced successfully' };

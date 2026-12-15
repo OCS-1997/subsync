@@ -45,6 +45,8 @@ export const PERMISSIONS = Object.freeze({
   REMINDER_POLICIES_UPDATE: 'reminder_policies.update',
   REMINDER_POLICIES_DELETE: 'reminder_policies.delete',
   EMAIL_TEMPLATES_VIEW: 'email_templates.view',
+  BULK_COMMUNICATION_VIEW: 'bulk_communication.view',
+  BULK_COMMUNICATION_SEND: 'bulk_communication.send',
   EMAIL_TEMPLATES_CREATE: 'email_templates.create',
   EMAIL_TEMPLATES_UPDATE: 'email_templates.update',
   EMAIL_TEMPLATES_DELETE: 'email_templates.delete',

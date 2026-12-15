@@ -77,6 +77,7 @@ import { getSubscriptionsController, createSubscription, getSubscriptionByIdCont
 import { renewSubscriptionController, previewRenewalEmailController, archiveSubscriptionController, unarchiveSubscriptionController, enqueueRemindersController } from '../controllers/subscriptionReminderController.js';
 import { listReminderPoliciesController, getReminderPolicyController, createReminderPolicyController, updateReminderPolicyController, deleteReminderPolicyController } from '../controllers/reminderPolicyController.js';
 import { listEmailTemplatesController, getEmailTemplateController, upsertEmailTemplateController, updateEmailTemplateController, deleteEmailTemplateController, previewEmailTemplateController } from '../controllers/emailTemplateController.js';
+import { getFilterOptionsController, previewAudienceController, sendTestBulkEmailController, sendBulkCampaignController, listCampaignsController, getCampaignDetailsController } from '../controllers/bulkCommunicationController.js';
 import { listNotificationLogsController, getNotificationLogController } from '../controllers/notificationLogController.js';
 import { getAllTaxes, getTaxByIdController, createTax, editTax, deleteTax, getDefaultTaxPref, setDefaultTaxPref, getAllActiveTaxRates, getAllTaxGroupsController, getTaxGroupByIdController, createTaxGroupController, updateTaxGroupController, deleteTaxGroupController, getDefaultTaxPreferencesController, setDefaultTaxPreferencesController } from '../controllers/taxController.js';
 import { getGSTSettingsController, updateGSTSettingsController } from '../controllers/gstSettingsController.js';
@@ -906,6 +907,14 @@ router.delete('/tasks/:id/attachments/:attachmentId', isAuthenticated, authorize
 router.get('/payments', isAuthenticated, authorize([PERMISSIONS.PAYMENTS_VIEW]), getPaymentsLedgerController);
 router.get('/subscriptions/:id/cycles', isAuthenticated, authorize([PERMISSIONS.PAYMENTS_VIEW]), getSubscriptionCyclesController);
 router.post('/subscriptions/:id/offline-payment', isAuthenticated, authorize([PERMISSIONS.PAYMENTS_MANAGE]), recordOfflinePaymentController);
+
+// Bulk Communication Module
+router.get('/bulk-communication/filter-options', isAuthenticated, authorize(PERMISSIONS.BULK_COMMUNICATION_VIEW), getFilterOptionsController);
+router.post('/bulk-communication/preview', isAuthenticated, authorize(PERMISSIONS.BULK_COMMUNICATION_VIEW), previewAudienceController);
+router.post('/bulk-communication/test', isAuthenticated, authorize(PERMISSIONS.BULK_COMMUNICATION_SEND), sendTestBulkEmailController);
+router.post('/bulk-communication/send', isAuthenticated, authorize(PERMISSIONS.BULK_COMMUNICATION_SEND), sendBulkCampaignController);
+router.get('/bulk-communication/campaigns', isAuthenticated, authorize(PERMISSIONS.BULK_COMMUNICATION_VIEW), listCampaignsController);
+router.get('/bulk-communication/campaigns/:id', isAuthenticated, authorize(PERMISSIONS.BULK_COMMUNICATION_VIEW), getCampaignDetailsController);
 
 export default router;
 

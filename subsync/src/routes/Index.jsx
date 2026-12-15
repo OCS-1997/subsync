@@ -37,6 +37,7 @@ import ArchivedSubscriptions from '@/features/Subscriptions/pages/ArchivedSubscr
 import RoleManagement from '@/features/Settings/RoleManagement.jsx';
 import ReminderPolicies from '@/features/Settings/ReminderPolicies.jsx';
 import EmailTemplates from '@/features/Settings/EmailTemplates.jsx';
+import BulkCommunicationPage from '@/features/BulkCommunication/BulkCommunicationPage.jsx';
 import NotificationLogs from '@/features/Settings/NotificationLogs.jsx';
 import QuickToolsAdmin from '@/features/QuickTools/pages/QuickToolsAdmin.jsx';
 import DashboardSettings from '@/features/Settings/DashboardSettings.jsx';
@@ -173,6 +174,7 @@ const router = createBrowserRouter(
       { path: "contacts/:id/edit", element: <PermissionGate required={PERMISSIONS.CONTACTS_UPDATE}><ContactForm /></PermissionGate> },
 
       { path: "opportunities", element: <PermissionGate required={PERMISSIONS.OPPORTUNITIES_VIEW}><OpportunitiesPage /></PermissionGate> },
+      { path: "bulk-communication", element: <PermissionGate required={PERMISSIONS.BULK_COMMUNICATION_VIEW}><BulkCommunicationPage /></PermissionGate> },
       { path: "opportunities/new", element: <PermissionGate required={PERMISSIONS.OPPORTUNITIES_CREATE}><OpportunityForm /></PermissionGate> },
       { path: "opportunities/view/:id", element: <PermissionGate required={PERMISSIONS.OPPORTUNITIES_VIEW}><OpportunityView /></PermissionGate> },
       { path: "opportunities/edit/:id", element: <PermissionGate required={PERMISSIONS.OPPORTUNITIES_UPDATE}><OpportunityForm /></PermissionGate> },
