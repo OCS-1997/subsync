@@ -19,6 +19,7 @@
 
 /** @type {import('./releaseGuideService').ReleaseGuide[]} */
 export const RELEASE_GUIDES = [
+  
   {
     id: '1.0.0-sidebar-folders',
     version: '1.0.0',
@@ -190,6 +191,30 @@ export const RELEASE_GUIDES = [
         title: '🐹 Clean Splash & Login Loading',
         body: 'Streamlined the initial splash and sign-in loading screens to display a centered hamster animation without shifting page layouts.',
       },
+      {
+    id: '2.7.0-bulk-communication',
+    version: '2.7.0',
+    title: "What's New in 2.7.0",
+    description: 'Introducing the Bulk Communication module under Marketing.',
+    steps: [
+      {
+        id: 'step-bulk-audience',
+        title: '🎯 Target Any Audience',
+        body: 'Filter customers by subscribed services (e.g., Google Workspace), domain/TLD (e.g., .ai), subscription status, or select All Customers at once.',
+      },
+      {
+        id: 'step-bulk-compose',
+        title: '✉️ Gmail-Style Rich Text Composer',
+        body: 'Compose formatted emails visually with Bold, Italic, Lists, Links, live preview, and personalization variables like {{customer_name}} and {{domain_name}}.',
+      },
+      {
+        id: 'step-bulk-send',
+        title: '🚀 Safe Batched Delivery & History',
+        body: 'Send a test email first, then dispatch campaigns in throttled background batches with full delivery tracking in Sent Campaigns.',
+      },
+    ],
+    autoShow: true,
+  },  
     ],
     autoShow: true,
   },
