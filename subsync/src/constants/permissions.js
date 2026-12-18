@@ -142,6 +142,16 @@ export const PERMISSIONS = Object.freeze({
   // Payments & Billing Cycles (Admin-only)
   PAYMENTS_VIEW: 'payments.view',
   PAYMENTS_MANAGE: 'payments.manage',
+  // Customer Visit Report (CVR)
+  CVR_VIEW: 'cvr.view',
+  CVR_VIEW_ALL: 'cvr.view_all',
+  CVR_CREATE: 'cvr.create',
+  CVR_UPDATE: 'cvr.update',
+  CVR_DELETE: 'cvr.delete',
+  CVR_DOCUMENT: 'cvr.document',
+  CVR_ASSIGN_ACTIONS: 'cvr.assign_actions',
+  CVR_UPDATE_ACTIONS: 'cvr.update_actions',
+  CVR_MANAGE_ALL: 'cvr.manage_all',
 });
 
 export const PAGE_PERMISSIONS = {
@@ -164,6 +174,7 @@ export const PAGE_PERMISSIONS = {
   adminLeaves: PERMISSIONS.LEAVES_MANAGE_TYPES,
   holidays: PERMISSIONS.HOLIDAYS_MANAGE,
   payments: PERMISSIONS.PAYMENTS_VIEW,
+  cvr: PERMISSIONS.CVR_VIEW,
 };
 
 

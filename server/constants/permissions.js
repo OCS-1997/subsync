@@ -138,6 +138,16 @@ export const PERMISSIONS = Object.freeze({
     // Payments & Billing Cycles (Admin-only)
     PAYMENTS_VIEW: 'payments.view',
     PAYMENTS_MANAGE: 'payments.manage',
+    // Customer Visit Report (CVR)
+    CVR_VIEW: 'cvr.view',
+    CVR_VIEW_ALL: 'cvr.view_all',
+    CVR_CREATE: 'cvr.create',
+    CVR_UPDATE: 'cvr.update',
+    CVR_DELETE: 'cvr.delete',
+    CVR_DOCUMENT: 'cvr.document',
+    CVR_ASSIGN_ACTIONS: 'cvr.assign_actions',
+    CVR_UPDATE_ACTIONS: 'cvr.update_actions',
+    CVR_MANAGE_ALL: 'cvr.manage_all',
 });
 
 export const PERMISSION_DEFINITIONS = [
@@ -269,6 +279,16 @@ export const PERMISSION_DEFINITIONS = [
     // Payments & Billing Cycles (Admin-only)
     { key: PERMISSIONS.PAYMENTS_VIEW, resource: 'payments', action: 'view', description: 'View payments ledger and subscription billing cycles' },
     { key: PERMISSIONS.PAYMENTS_MANAGE, resource: 'payments', action: 'manage', description: 'Record offline payments and manage payment links' },
+    // Customer Visit Report (CVR)
+    { key: PERMISSIONS.CVR_VIEW, resource: 'cvr', action: 'view', description: 'View own, team, and participating customer visits' },
+    { key: PERMISSIONS.CVR_VIEW_ALL, resource: 'cvr', action: 'view_all', description: 'View all customer visits across the organization' },
+    { key: PERMISSIONS.CVR_CREATE, resource: 'cvr', action: 'create', description: 'Schedule new customer visits and meetings' },
+    { key: PERMISSIONS.CVR_UPDATE, resource: 'cvr', action: 'update', description: 'Edit customer visit details and preparation' },
+    { key: PERMISSIONS.CVR_DELETE, resource: 'cvr', action: 'delete', description: 'Delete customer visits' },
+    { key: PERMISSIONS.CVR_DOCUMENT, resource: 'cvr', action: 'document', description: 'Document meeting summaries, decisions, outcomes, and findings' },
+    { key: PERMISSIONS.CVR_ASSIGN_ACTIONS, resource: 'cvr', action: 'assign_actions', description: 'Create and assign follow-up actions from visits' },
+    { key: PERMISSIONS.CVR_UPDATE_ACTIONS, resource: 'cvr', action: 'update_actions', description: 'Update progress and status of assigned follow-up actions' },
+    { key: PERMISSIONS.CVR_MANAGE_ALL, resource: 'cvr', action: 'manage_all', description: 'Full administrative control over all CVR records and reports' },
 ];
 
 export const DEFAULT_ROLE_PERMISSIONS = {
@@ -307,6 +327,14 @@ export const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.OPPORTUNITIES_CREATE,
         PERMISSIONS.OPPORTUNITIES_UPDATE,
         PERMISSIONS.OPPORTUNITIES_MANAGE_STATUSES,
+        // CVR
+        PERMISSIONS.CVR_VIEW,
+        PERMISSIONS.CVR_VIEW_ALL,
+        PERMISSIONS.CVR_CREATE,
+        PERMISSIONS.CVR_UPDATE,
+        PERMISSIONS.CVR_DOCUMENT,
+        PERMISSIONS.CVR_ASSIGN_ACTIONS,
+        PERMISSIONS.CVR_UPDATE_ACTIONS,
         // Assets
         PERMISSIONS.ASSETS_VIEW,
         PERMISSIONS.ASSETS_CREATE,
@@ -353,6 +381,13 @@ export const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.OPPORTUNITIES_VIEW,
         PERMISSIONS.OPPORTUNITIES_CREATE,
         PERMISSIONS.OPPORTUNITIES_UPDATE,
+        // CVR
+        PERMISSIONS.CVR_VIEW,
+        PERMISSIONS.CVR_CREATE,
+        PERMISSIONS.CVR_UPDATE,
+        PERMISSIONS.CVR_DOCUMENT,
+        PERMISSIONS.CVR_ASSIGN_ACTIONS,
+        PERMISSIONS.CVR_UPDATE_ACTIONS,
         // Time Tracking
         PERMISSIONS.TIME_TRACKING_VIEW,
         PERMISSIONS.TIME_TRACKING_USE,
@@ -374,6 +409,13 @@ export const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.DCR_CREATE,
         PERMISSIONS.KNOWLEDGE_BASE_VIEW,
         PERMISSIONS.OPPORTUNITIES_VIEW,
+        // CVR
+        PERMISSIONS.CVR_VIEW,
+        PERMISSIONS.CVR_CREATE,
+        PERMISSIONS.CVR_UPDATE,
+        PERMISSIONS.CVR_DOCUMENT,
+        PERMISSIONS.CVR_ASSIGN_ACTIONS,
+        PERMISSIONS.CVR_UPDATE_ACTIONS,
         // Assets
         PERMISSIONS.ASSETS_VIEW,
         PERMISSIONS.ASSETS_ASSIGN,
@@ -397,6 +439,8 @@ export const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.QUICK_TOOLS_VIEW,
         PERMISSIONS.QUICK_TOOLS_VIEW,
         PERMISSIONS.DCR_VIEW,
+        PERMISSIONS.CVR_VIEW,
+        PERMISSIONS.CVR_UPDATE_ACTIONS,
         PERMISSIONS.KNOWLEDGE_BASE_VIEW,
         // Assets
         PERMISSIONS.ASSETS_VIEW,

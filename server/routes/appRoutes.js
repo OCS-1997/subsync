@@ -55,6 +55,26 @@ import {
     getSubscriptionCyclesController,
     recordOfflinePaymentController
 } from '../controllers/paymentController.js';
+import {
+    getVisitsController,
+    getCalendarVisitsController,
+    getVisitStatsController,
+    getCvrUsersController,
+    getCustomerVisitHistoryController,
+    getVisitByIdController,
+    createVisitController,
+    updateVisitController,
+    documentVisitController,
+    deleteVisitController,
+    addFindingController,
+    updateFindingController,
+    deleteFindingController,
+    promoteFindingToOpportunityController,
+    getFollowUpActionsController,
+    addFollowUpActionController,
+    updateFollowUpActionController,
+    deleteFollowUpActionController
+} from '../controllers/cvrController.js';
 import express from 'express';
 
 import { isAuthenticated, authorize } from '../middlewares/auth.js';
@@ -915,6 +935,30 @@ router.post('/bulk-communication/test', isAuthenticated, authorize(PERMISSIONS.B
 router.post('/bulk-communication/send', isAuthenticated, authorize(PERMISSIONS.BULK_COMMUNICATION_SEND), sendBulkCampaignController);
 router.get('/bulk-communication/campaigns', isAuthenticated, authorize(PERMISSIONS.BULK_COMMUNICATION_VIEW), listCampaignsController);
 router.get('/bulk-communication/campaigns/:id', isAuthenticated, authorize(PERMISSIONS.BULK_COMMUNICATION_VIEW), getCampaignDetailsController);
+
+// Customer Visit Report (CVR) Module
+router.get('/cvr/visits', isAuthenticated, authorize([PERMISSIONS.CVR_VIEW]), getVisitsController);
+router.get('/cvr/calendar', isAuthenticated, authorize([PERMISSIONS.CVR_VIEW]), getCalendarVisitsController);
+router.get('/cvr/stats', isAuthenticated, authorize([PERMISSIONS.CVR_VIEW]), getVisitStatsController);
+router.get('/cvr/users', isAuthenticated, authorize([PERMISSIONS.CVR_VIEW]), getCvrUsersController);
+router.get('/cvr/actions', isAuthenticated, authorize([PERMISSIONS.CVR_VIEW]), getFollowUpActionsController);
+router.get('/cvr/customers/:customerId/history', isAuthenticated, authorize([PERMISSIONS.CVR_VIEW]), getCustomerVisitHistoryController);
+router.get('/cvr/visits/:id', isAuthenticated, authorize([PERMISSIONS.CVR_VIEW]), getVisitByIdController);
+router.post('/cvr/visits', isAuthenticated, authorize([PERMISSIONS.CVR_CREATE]), createVisitController);
+router.put('/cvr/visits/:id', isAuthenticated, authorize([PERMISSIONS.CVR_UPDATE, PERMISSIONS.CVR_MANAGE_ALL], { match: 'any' }), updateVisitController);
+router.patch('/cvr/visits/:id/document', isAuthenticated, authorize([PERMISSIONS.CVR_DOCUMENT, PERMISSIONS.CVR_UPDATE, PERMISSIONS.CVR_MANAGE_ALL], { match: 'any' }), documentVisitController);
+router.delete('/cvr/visits/:id', isAuthenticated, authorize([PERMISSIONS.CVR_DELETE, PERMISSIONS.CVR_MANAGE_ALL], { match: 'any' }), deleteVisitController);
+
+// CVR Findings (Opportunities, Upsells, Concerns, Support Issues)
+router.post('/cvr/visits/:id/findings', isAuthenticated, authorize([PERMISSIONS.CVR_DOCUMENT, PERMISSIONS.CVR_UPDATE, PERMISSIONS.CVR_MANAGE_ALL], { match: 'any' }), addFindingController);
+router.patch('/cvr/visits/:id/findings/:findingId', isAuthenticated, authorize([PERMISSIONS.CVR_DOCUMENT, PERMISSIONS.CVR_UPDATE, PERMISSIONS.CVR_MANAGE_ALL], { match: 'any' }), updateFindingController);
+router.delete('/cvr/visits/:id/findings/:findingId', isAuthenticated, authorize([PERMISSIONS.CVR_DOCUMENT, PERMISSIONS.CVR_UPDATE, PERMISSIONS.CVR_MANAGE_ALL], { match: 'any' }), deleteFindingController);
+router.post('/cvr/visits/:id/findings/:findingId/promote-opportunity', isAuthenticated, authorize([PERMISSIONS.OPPORTUNITIES_CREATE, PERMISSIONS.CVR_DOCUMENT], { match: 'all' }), promoteFindingToOpportunityController);
+
+// CVR Follow-up Actions
+router.post('/cvr/visits/:id/actions', isAuthenticated, authorize([PERMISSIONS.CVR_ASSIGN_ACTIONS, PERMISSIONS.CVR_UPDATE, PERMISSIONS.CVR_MANAGE_ALL], { match: 'any' }), addFollowUpActionController);
+router.patch('/cvr/visits/:id/actions/:actionId', isAuthenticated, authorize([PERMISSIONS.CVR_UPDATE_ACTIONS, PERMISSIONS.CVR_ASSIGN_ACTIONS, PERMISSIONS.CVR_MANAGE_ALL], { match: 'any' }), updateFollowUpActionController);
+router.delete('/cvr/visits/:id/actions/:actionId', isAuthenticated, authorize([PERMISSIONS.CVR_ASSIGN_ACTIONS, PERMISSIONS.CVR_MANAGE_ALL], { match: 'any' }), deleteFollowUpActionController);
 
 export default router;
 

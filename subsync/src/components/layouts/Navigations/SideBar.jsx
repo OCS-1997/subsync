@@ -39,6 +39,7 @@ const sidebarItems = [
   { path: 'dashboard/bulk-communication', title: 'Bulk Communication', icon: 'mail', icon_type: 'material', permission: PERMISSIONS.BULK_COMMUNICATION_VIEW, folder: 'MARKETING' },
   // CUSTOMER
   { path: 'dashboard/customers', title: 'Customers', icon: 'person', icon_type: 'material', permission: PERMISSIONS.CUSTOMERS_VIEW, folder: 'CUSTOMER' },
+  { path: 'dashboard/cvr', title: 'Customer Visits', icon: 'groups', icon_type: 'material', permission: PERMISSIONS.CVR_VIEW, folder: 'CUSTOMER' },
   { path: 'dashboard/subscriptions', title: 'Subscriptions', icon: 'subscriptions', icon_type: 'material', permission: PERMISSIONS.SUBSCRIPTIONS_VIEW, folder: 'CUSTOMER' },
   { path: 'dashboard/payments', title: 'Payments', icon: 'payments', icon_type: 'material', permission: PERMISSIONS.PAYMENTS_VIEW, folder: 'CUSTOMER' },
   { path: 'dashboard/domains', title: 'Domains', icon: 'language', icon_type: 'material', permission: PERMISSIONS.DOMAINS_VIEW, folder: 'CUSTOMER' },

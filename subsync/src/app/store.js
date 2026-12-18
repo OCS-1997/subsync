@@ -13,6 +13,7 @@ import directoryReducer from '@/features/PhoneDirectory/directorySlice';
 import appraisalReducer from '@/features/Appraisals/appraisalSlice';
 import leavesReducer from '@/features/Leaves/leavesSlice';
 import taskReducer from '@/features/Tasks/taskSlice';
+import cvrReducer from '@/features/CVR/cvrSlice';
 
 export const store = configureStore({
   reducer: {
@@ -29,6 +30,7 @@ export const store = configureStore({
     appraisals: appraisalReducer,
     leaves: leavesReducer,
     tasks: taskReducer,
+    cvr: cvrReducer,
   },
 });
 

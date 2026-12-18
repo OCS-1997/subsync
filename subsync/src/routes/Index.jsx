@@ -92,6 +92,9 @@ import AddGoal from '@/features/Goals/pages/AddGoal.jsx';
 import TasksPage from '@/features/Tasks/pages/TasksPage.jsx';
 import TaskDetailsPage from '@/features/Tasks/pages/TaskDetailsPage.jsx';
 import TaskAnalyticsPage from '@/features/Tasks/pages/TaskAnalyticsPage.jsx';
+import CVRPage from '@/features/CVR/pages/CVRPage.jsx';
+import CVRFormPage from '@/features/CVR/pages/CVRFormPage.jsx';
+import CVRDetailPage from '@/features/CVR/pages/CVRDetailPage.jsx';
 
 
 const DashboardRedirect = () => {
@@ -279,6 +282,11 @@ const router = createBrowserRouter(
       { path: "tasks", element: <PermissionGate required={PERMISSIONS.TASKS_VIEW}><TasksPage /></PermissionGate> },
       { path: "tasks/analytics", element: <PermissionGate any={[PERMISSIONS.TASKS_VIEW_ANALYTICS, PERMISSIONS.TASKS_VIEW_ALL, PERMISSIONS.TASKS_MANAGE_ALL]}><TaskAnalyticsPage /></PermissionGate> },
       { path: "tasks/:id", element: <PermissionGate required={PERMISSIONS.TASKS_VIEW}><TaskDetailsPage /></PermissionGate> },
+
+      { path: "cvr", element: <PermissionGate required={PERMISSIONS.CVR_VIEW}><CVRPage /></PermissionGate> },
+      { path: "cvr/new", element: <PermissionGate required={PERMISSIONS.CVR_CREATE}><CVRFormPage /></PermissionGate> },
+      { path: "cvr/:id/edit", element: <PermissionGate any={[PERMISSIONS.CVR_UPDATE, PERMISSIONS.CVR_MANAGE_ALL]}><CVRFormPage /></PermissionGate> },
+      { path: "cvr/:id", element: <PermissionGate required={PERMISSIONS.CVR_VIEW}><CVRDetailPage /></PermissionGate> },
 
 
 
