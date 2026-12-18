@@ -27,6 +27,7 @@ import {
   Send,
   RotateCcw,
   Edit2,
+  ArrowUpRight,
 } from 'lucide-react';
 import { Breadcrumb } from '@/components/ui/breadcrumb.jsx';
 import { Button } from '@/components/ui/button';
@@ -279,8 +280,20 @@ export default function TaskDetailsPage() {
           <ArrowLeft className="w-4 h-4" /> Back to Tasks
         </button>
 
-        {/* Status Actions */}
+          {/* Status Actions */}
         <div className="flex flex-wrap items-center gap-2">
+          {task.cvr_visit_id && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate(`/dashboard/cvr/${task.cvr_visit_id}`)}
+              title={task.cvr_visit_title ? `View CVR: ${task.cvr_visit_title}` : 'View Customer Visit Report'}
+              className="rounded-xl border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-100 text-xs px-3.5 py-2 flex items-center gap-1.5"
+            >
+              View CVR{task.cvr_visit_code ? ` (${task.cvr_visit_code})` : ''}
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Button>
+          )}
           {task.status === 'TODO' && (
             <Button
               onClick={() => handleStatusChange('IN_PROGRESS')}

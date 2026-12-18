@@ -217,3 +217,182 @@ export function formatTime(timeStr) {
   const h12 = hour % 12 || 12;
   return `${h12}:${m} ${suffix}`;
 }
+
+function toLocalYmd(dateInput) {
+  if (!dateInput) return '';
+  const s = String(dateInput);
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function getTodayYmd() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+export function computeSmartVisitStatus(visit) {
+  const raw = visit?.status;
+  if (raw === 'CANCELLED') {
+    return {
+      key: 'CANCELLED',
+      label: 'Cancelled',
+      dot: 'bg-slate-400',
+      cls: 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-500/20',
+      stripeCls: 'border-l-slate-300',
+    };
+  }
+  if (raw === 'COMPLETED') {
+    return {
+      key: 'COMPLETED',
+      label: 'Completed',
+      dot: 'bg-emerald-500',
+      cls: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20',
+      stripeCls: 'border-l-emerald-500',
+    };
+  }
+
+  const visitYmd = toLocalYmd(visit?.visit_date);
+  const todayYmd = getTodayYmd();
+
+  if (visitYmd && visitYmd < todayYmd) {
+    return {
+      key: 'OVERDUE',
+      label: 'Overdue (report pending)',
+      dot: 'bg-rose-500',
+      cls: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20',
+      stripeCls: 'border-l-rose-500',
+    };
+  }
+  if (visitYmd && visitYmd === todayYmd) {
+    return {
+      key: 'TODAY',
+      label: raw === 'IN_PROGRESS' ? 'Today · In Progress' : 'Today',
+      dot: 'bg-amber-500',
+      cls: 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/25',
+      stripeCls: 'border-l-amber-500',
+    };
+  }
+
+  return {
+    key: 'SCHEDULED',
+    label: 'Scheduled',
+    dot: 'bg-blue-600',
+    cls: 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20',
+    stripeCls: 'border-l-blue-600',
+  };
+}
+
+export function SmartVisitStatusBadge({ visit }) {
+  const meta = computeSmartVisitStatus(visit);
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${meta.cls}`}>
+      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${meta.dot}`} aria-hidden="true" />
+      {meta.label}
+    </span>
+  );
+}
+
+export function getVisitTimeGroup(visit) {
+  const smart = computeSmartVisitStatus(visit);
+  if (smart.key === 'OVERDUE') return 'Overdue';
+
+  const visitYmd = toLocalYmd(visit?.visit_date);
+  if (!visitYmd) return 'Later';
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const [y, m, d] = visitYmd.split('-').map(Number);
+  const target = new Date(y, m - 1, d);
+  const diffDays = Math.round((target.getTime() - today.getTime()) / 86400000);
+
+  if (diffDays < 0) return 'Later'; // Completed/cancelled past visits go to Later (or Past)
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Tomorrow';
+  if (diffDays <= 7) return 'This Week';
+  return 'Later';
+}
+
+export function getRelativeVisitTime(dateStr, startTime) {
+  const visitYmd = toLocalYmd(dateStr);
+  if (!visitYmd) return '—';
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const [y, m, d] = visitYmd.split('-').map(Number);
+  const target = new Date(y, m - 1, d);
+  const diffDays = Math.round((target.getTime() - today.getTime()) / 86400000);
+
+  const timePart = startTime ? `, ${formatTime(startTime)}` : '';
+  if (diffDays === 0) return `Today${timePart}`;
+  if (diffDays === 1) return `Tomorrow${timePart}`;
+  if (diffDays === -1) return `Yesterday${timePart}`;
+  if (diffDays < -1 && diffDays >= -7) return `${Math.abs(diffDays)}d ago${timePart}`;
+
+  const dateLabel = target.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  return `${dateLabel}${timePart}`;
+}
+
+export function getFullVisitDateTime(dateStr, startTime, endTime) {
+  const visitYmd = toLocalYmd(dateStr);
+  if (!visitYmd) return '—';
+  const [y, m, d] = visitYmd.split('-').map(Number);
+  const target = new Date(y, m - 1, d);
+  const fullDate = target.toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+  if (!startTime) return fullDate;
+  const start = formatTime(startTime);
+  const end = endTime ? ` – ${formatTime(endTime)}` : '';
+  return `${fullDate} · ${start}${end}`;
+}
+
+export function AvatarStack({ hostName, participantCount = 0, participants = [] }) {
+  const extraCount = participants.length > 0
+    ? Math.max(0, participants.length - 2)
+    : Math.max(0, Number(participantCount) || 0);
+
+  const visiblePeople = participants.length > 0
+    ? participants.slice(0, 2).map((p) => p.name || p.username)
+    : [];
+
+  return (
+    <div className="flex items-center -space-x-1.5" title={hostName ? `Host: ${hostName}` : undefined}>
+      {hostName && (
+        <span
+          className="w-6 h-6 rounded-full bg-blue-600 text-white text-[10px] font-semibold flex items-center justify-center ring-2 ring-white"
+          title={`Host: ${hostName}`}
+        >
+          {getInitials(hostName)}
+        </span>
+      )}
+      {visiblePeople.map((name, idx) => (
+        <span
+          key={`${name}-${idx}`}
+          className="w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-[10px] font-semibold flex items-center justify-center ring-2 ring-white"
+          title={name}
+        >
+          {getInitials(name)}
+        </span>
+      ))}
+      {extraCount > 0 && (
+        <span
+          className="w-6 h-6 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold flex items-center justify-center ring-2 ring-white"
+          title={`${extraCount} more attendee${extraCount > 1 ? 's' : ''}`}
+        >
+          +{extraCount}
+        </span>
+      )}
+    </div>
+  );
+}

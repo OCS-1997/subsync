@@ -1,93 +1,112 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { motion } from 'framer-motion';
 import {
-  ArrowLeft,
-  Calendar,
-  Clock,
-  Edit3,
-  Trash2,
   FileText,
+  CheckCircle2,
   Sparkles,
   ListChecks,
   History,
-  CheckCircle2,
   Plus,
+  Trash2,
   ArrowUpRight,
-  User,
-  MapPin,
-  Mail,
-  Phone,
-  Users,
-  ExternalLink,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PageHeader } from '@/components/ui/breadcrumb.jsx';
 import { usePermissions } from '@/context/PermissionsContext';
 import { PERMISSIONS } from '@/constants/permissions';
 import { cn } from '@/lib/utils';
-import { toast } from '@/utils/toast';
-import { confirmDeleteToast } from '../utils/cvrToasts';
+import { toast, dynaura } from '@/utils/toast';
 import { cvrService } from '../services/cvrService';
 import { fetchCvrUsers } from '../cvrSlice';
+import CvrDetailHeader from '../components/detail/CvrDetailHeader';
+import CvrOverviewTab from '../components/detail/CvrOverviewTab';
+import CvrDocumentationCard from '../components/detail/CvrDocumentationCard';
+import CvrDetailSidebar from '../components/detail/CvrDetailSidebar';
+import CvrActivitySection from '../components/detail/CvrActivitySection';
+import CvrScheduleDrawer from '../components/CvrScheduleDrawer';
 import {
-  VisitStatusBadge,
-  MeetingModeBadge,
-  OutcomeBadge,
   PriorityBadge,
   FindingTypeBadge,
+  SmartVisitStatusBadge,
   ACTION_STATUS_META,
   formatVisitDate,
-  formatTime,
   getInitials,
   isActionOverdue,
+  computeSmartVisitStatus,
 } from '../components/CvrBadges';
+
+const VALID_TABS = new Set([
+  'overview',
+  'documentation',
+  'findings',
+  'actions',
+  'history',
+]);
 
 export default function CVRDetailPage() {
   const navigate = useNavigate();
   const { username, id } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const dispatch = useDispatch();
   const { hasAnyPermission } = usePermissions();
 
-  const canUpdate = hasAnyPermission([PERMISSIONS.CVR_UPDATE, PERMISSIONS.CVR_MANAGE_ALL]);
-  const canDelete = hasAnyPermission([PERMISSIONS.CVR_DELETE, PERMISSIONS.CVR_MANAGE_ALL]);
-  const canDocument = hasAnyPermission([PERMISSIONS.CVR_DOCUMENT, PERMISSIONS.CVR_UPDATE, PERMISSIONS.CVR_MANAGE_ALL]);
-  const canAssignActions = hasAnyPermission([PERMISSIONS.CVR_ASSIGN_ACTIONS, PERMISSIONS.CVR_UPDATE, PERMISSIONS.CVR_MANAGE_ALL]);
+  const canUpdate = hasAnyPermission([
+    PERMISSIONS.CVR_UPDATE,
+    PERMISSIONS.CVR_MANAGE_ALL,
+  ]);
+  const canDelete = hasAnyPermission([
+    PERMISSIONS.CVR_DELETE,
+    PERMISSIONS.CVR_MANAGE_ALL,
+  ]);
+  const canDocument = hasAnyPermission([
+    PERMISSIONS.CVR_DOCUMENT,
+    PERMISSIONS.CVR_UPDATE,
+    PERMISSIONS.CVR_MANAGE_ALL,
+  ]);
+  const canAssignActions = hasAnyPermission([
+    PERMISSIONS.CVR_ASSIGN_ACTIONS,
+    PERMISSIONS.CVR_UPDATE,
+    PERMISSIONS.CVR_MANAGE_ALL,
+  ]);
   const canPromoteOpp = hasAnyPermission([PERMISSIONS.OPPORTUNITIES_CREATE]);
 
   const cvrUsers = useSelector((state) => state.cvr.users);
+  const currentUser = useSelector((state) => state.auth?.user);
+
+  const initialTabParam = searchParams.get('tab');
+  const [activeTab, setActiveTabState] = useState(
+    VALID_TABS.has(initialTabParam) ? initialTabParam : 'overview'
+  );
+
   const [visit, setVisit] = useState(null);
   const [customerHistory, setCustomerHistory] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('overview'); // overview | documentation | findings | actions | history | activity
+  const [loadError, setLoadError] = useState(null);
+  const [prepProgress, setPrepProgress] = useState(0);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
-  // Documentation form state
-  const [docForm, setDocForm] = useState({
-    discussion_summary: '',
-    key_decisions: '',
-    customer_feedback: '',
-    outcome: '',
-    status: 'COMPLETED',
-    attendance: [],
+  // Schedule drawer for Reschedule / Duplicate
+  const [scheduleDrawer, setScheduleDrawer] = useState({
+    open: false,
+    mode: 'edit',
   });
-  const [savingDoc, setSavingDoc] = useState(false);
 
-  // Finding form state
+  // Findings form
   const [findingForm, setFindingForm] = useState({
     finding_type: 'OPPORTUNITY',
     title: '',
     description: '',
     severity: 'MEDIUM',
     estimated_value: '',
-    linked_ticket_ref: '',
   });
   const [addingFinding, setAddingFinding] = useState(false);
 
-  // Action form state
+  // Action form
+  const actionInputRef = useRef(null);
   const [actionForm, setActionForm] = useState({
     title: '',
-    description: '',
     assigned_to: '',
     priority: 'MEDIUM',
     due_date: '',
@@ -97,24 +116,27 @@ export default function CVRDetailPage() {
 
   const basePath = `/${username}/dashboard/cvr`;
 
+  const setActiveTab = useCallback(
+    (nextTab) => {
+      if (hasUnsavedChanges && nextTab !== activeTab) {
+        const proceed = window.confirm(
+          'You have unsaved documentation changes. Leave this tab anyway?'
+        );
+        if (!proceed) return;
+      }
+      setActiveTabState(nextTab);
+      setSearchParams({ tab: nextTab }, { replace: true });
+    },
+    [hasUnsavedChanges, activeTab, setSearchParams]
+  );
+
   const loadVisit = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await cvrService.getVisitById(id);
       const v = res.data;
       setVisit(v);
-      setDocForm({
-        discussion_summary: v.discussion_summary || '',
-        key_decisions: v.key_decisions || '',
-        customer_feedback: v.customer_feedback || '',
-        outcome: v.outcome || '',
-        status: v.status === 'SCHEDULED' ? 'COMPLETED' : v.status,
-        attendance: (v.participants || []).map((p) => ({
-          username: p.username,
-          name: p.name || p.username,
-          attendance_status: p.attendance_status || 'INVITED',
-        })),
-      });
       if (v.customer_id) {
         cvrService
           .getCustomerHistory(v.customer_id)
@@ -124,70 +146,114 @@ export default function CVRDetailPage() {
           .catch(() => {});
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to load visit details');
-      navigate(basePath);
+      setLoadError(err.response?.data?.message || 'Failed to load visit details');
     } finally {
       setLoading(false);
     }
-  }, [id, navigate, basePath]);
+  }, [id]);
 
   useEffect(() => {
     dispatch(fetchCvrUsers());
     loadVisit();
   }, [dispatch, loadVisit]);
 
-  const handleDeleteVisit = () => {
-    confirmDeleteToast({
-      id: `delete-visit-${id}`,
-      title: 'Delete Customer Visit?',
-      description: 'This will permanently delete the visit, findings, and follow-up actions.',
-      onConfirm: async () => {
-        try {
-          await cvrService.deleteVisit(id);
-          toast.success('Customer visit deleted');
-          navigate(basePath);
-        } catch (err) {
-          toast.error(err.response?.data?.message || 'Failed to delete visit');
+  // Warn before leaving with unsaved changes
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handler = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [hasUnsavedChanges]);
+
+  // Keyboard shortcuts: E = Edit, D = Document Meeting
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'e' || e.key === 'E') {
+        if (canUpdate) {
+          e.preventDefault();
+          navigate(`${basePath}/${id}/edit`);
         }
+      } else if (e.key === 'd' || e.key === 'D') {
+        if (canDocument) {
+          e.preventDefault();
+          setActiveTab('documentation');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canUpdate, canDocument, navigate, basePath, id, setActiveTab]);
+
+  const handleStartMeeting = async () => {
+    if (!visit) return;
+    try {
+      await cvrService.updateVisit(visit.id, { status: 'IN_PROGRESS' });
+      toast.success('Meeting started');
+      loadVisit();
+      setActiveTab('documentation');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to start meeting');
+    }
+  };
+
+  const handleCancelVisit = async () => {
+    if (!visit) return;
+    try {
+      await cvrService.updateVisit(visit.id, { status: 'CANCELLED' });
+      toast.success('Visit cancelled');
+      loadVisit();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to cancel visit');
+    }
+  };
+
+  const handleDeleteVisit = () => {
+    if (!visit) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (cancelled) return;
+      try {
+        await cvrService.deleteVisit(visit.id);
+        navigate(basePath);
+      } catch (err) {
+        toast.error(err.response?.data?.message || 'Failed to delete visit');
+      }
+    }, 4500);
+
+    dynaura.info({
+      id: `undo-delete-visit-${visit.id}`,
+      title: 'Visit scheduled for deletion',
+      description: `${visit.purpose || visit.title} will be removed.`,
+      duration: 4500,
+      button: {
+        title: 'Undo',
+        onClick: () => {
+          cancelled = true;
+          clearTimeout(timer);
+          toast.success('Deletion cancelled');
+        },
       },
     });
   };
 
-  const handleSaveDocumentation = async (e) => {
-    e.preventDefault();
-    setSavingDoc(true);
-    try {
-      const res = await cvrService.documentVisit(id, {
-        discussion_summary: docForm.discussion_summary,
-        key_decisions: docForm.key_decisions,
-        customer_feedback: docForm.customer_feedback,
-        outcome: docForm.outcome || null,
-        status: docForm.status,
-        attendance: docForm.attendance.map(({ username: u, attendance_status }) => ({
-          username: u,
-          attendance_status,
-        })),
-      });
-      setVisit(res.data);
-      toast.success('Meeting documentation saved');
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to save documentation');
-    } finally {
-      setSavingDoc(false);
-    }
-  };
-
   const handleAddFinding = async (e) => {
     e.preventDefault();
-    if (!findingForm.title.trim()) {
-      toast.error('Please enter a finding title');
-      return;
-    }
+    if (!findingForm.title.trim()) return;
     setAddingFinding(true);
     try {
       await cvrService.addFinding(id, {
         ...findingForm,
-        estimated_value: findingForm.estimated_value ? Number(findingForm.estimated_value) : null,
+        estimated_value: findingForm.estimated_value
+          ? Number(findingForm.estimated_value)
+          : null,
       });
       toast.success('Finding recorded');
       setFindingForm({
@@ -196,7 +262,6 @@ export default function CVRDetailPage() {
         description: '',
         severity: 'MEDIUM',
         estimated_value: '',
-        linked_ticket_ref: '',
       });
       loadVisit();
     } catch (err) {
@@ -206,56 +271,55 @@ export default function CVRDetailPage() {
     }
   };
 
-  const handleUpdateFindingStatus = async (findingId, status) => {
-    try {
-      await cvrService.updateFinding(id, findingId, { status });
-      toast.success('Finding status updated');
-      loadVisit();
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to update finding');
-    }
-  };
-
   const handlePromoteOpportunity = async (findingId) => {
     try {
       const res = await cvrService.promoteFindingToOpportunity(id, findingId);
       toast.success(res.message || 'Promoted to Opportunities');
       loadVisit();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to promote to opportunity');
+      toast.error(err.response?.data?.message || 'Failed to promote');
     }
   };
 
   const handleDeleteFinding = (findingId) => {
-    confirmDeleteToast({
-      id: `delete-finding-${findingId}`,
-      title: 'Delete Finding?',
-      description: 'Remove this recorded opportunity or issue from the visit.',
-      onConfirm: async () => {
-        try {
-          await cvrService.deleteFinding(id, findingId);
-          toast.success('Finding removed');
-          loadVisit();
-        } catch (err) {
-          toast.error(err.response?.data?.message || 'Failed to remove finding');
-        }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (cancelled) return;
+      try {
+        await cvrService.deleteFinding(id, findingId);
+        loadVisit();
+      } catch (err) {
+        toast.error(err.response?.data?.message || 'Failed to remove finding');
+      }
+    }, 4000);
+
+    dynaura.info({
+      id: `undo-finding-${findingId}`,
+      title: 'Finding removed',
+      duration: 4000,
+      button: {
+        title: 'Undo',
+        onClick: () => {
+          cancelled = true;
+          clearTimeout(timer);
+          toast.success('Finding restored');
+        },
       },
     });
   };
 
   const handleAddAction = async (e) => {
     e.preventDefault();
-    if (!actionForm.title.trim()) {
-      toast.error('Please enter an action title');
-      return;
-    }
+    if (!actionForm.title.trim()) return;
     setAddingAction(true);
     try {
-      await cvrService.addFollowUpAction(id, actionForm);
+      await cvrService.addFollowUpAction(id, {
+        ...actionForm,
+        assigned_to: actionForm.assigned_to || visit?.created_by,
+      });
       toast.success('Follow-up action assigned');
       setActionForm({
         title: '',
-        description: '',
         assigned_to: '',
         priority: 'MEDIUM',
         due_date: '',
@@ -263,7 +327,7 @@ export default function CVRDetailPage() {
       });
       loadVisit();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to assign follow-up action');
+      toast.error(err.response?.data?.message || 'Failed to add action');
     } finally {
       setAddingAction(false);
     }
@@ -280,797 +344,452 @@ export default function CVRDetailPage() {
   };
 
   const handleDeleteAction = (actionId) => {
-    confirmDeleteToast({
-      id: `delete-action-${actionId}`,
-      title: 'Delete Follow-up Action?',
-      description: 'Remove this follow-up action from the visit.',
-      onConfirm: async () => {
-        try {
-          await cvrService.deleteFollowUpAction(id, actionId);
-          toast.success('Action deleted');
-          loadVisit();
-        } catch (err) {
-          toast.error(err.response?.data?.message || 'Failed to delete action');
-        }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (cancelled) return;
+      try {
+        await cvrService.deleteFollowUpAction(id, actionId);
+        loadVisit();
+      } catch (err) {
+        toast.error(err.response?.data?.message || 'Failed to delete action');
+      }
+    }, 4000);
+
+    dynaura.info({
+      id: `undo-action-${actionId}`,
+      title: 'Follow-up action removed',
+      duration: 4000,
+      button: {
+        title: 'Undo',
+        onClick: () => {
+          cancelled = true;
+          clearTimeout(timer);
+          toast.success('Action restored');
+        },
       },
     });
   };
 
-  if (loading || !visit) {
+  // Loading Skeleton State
+  if (loading) {
     return (
-      <div className="w-full px-6 py-12 text-center text-sm text-slate-500">
-        Loading visit details...
+      <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6 animate-pulse" aria-busy="true">
+        <div className="h-4 w-48 bg-slate-200 rounded" />
+        <div className="flex justify-between items-center">
+          <div className="space-y-2">
+            <div className="h-7 w-72 bg-slate-200 rounded" />
+            <div className="h-4 w-44 bg-slate-100 rounded" />
+          </div>
+          <div className="h-9 w-36 bg-slate-200 rounded-lg" />
+        </div>
+        <div className="h-20 bg-white rounded-[12px] border border-slate-200" />
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          <div className="xl:col-span-8 space-y-4">
+            <div className="h-10 bg-slate-100 rounded-lg" />
+            <div className="h-64 bg-white rounded-[12px] border border-slate-200" />
+          </div>
+          <div className="xl:col-span-4 space-y-4">
+            <div className="h-48 bg-white rounded-[12px] border border-slate-200" />
+            <div className="h-36 bg-white rounded-[12px] border border-slate-200" />
+          </div>
+        </div>
       </div>
     );
   }
 
-  const totalActions = visit.follow_up_actions?.length || 0;
-  const completedActions = (visit.follow_up_actions || []).filter((a) => a.status === 'COMPLETED').length;
-  const isUrlLocation = /^https?:\/\//i.test(visit.location_details || '');
+  // Error State with Retry
+  if (loadError || !visit) {
+    return (
+      <div className="w-full px-4 sm:px-6 lg:px-8 py-10">
+        <div
+          role="alert"
+          className="max-w-xl mx-auto bg-rose-50 border border-rose-200 rounded-[12px] p-6 flex items-start justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <h2 className="text-sm font-semibold text-rose-900">
+                Could not load customer visit
+              </h2>
+              <p className="text-xs text-rose-700 mt-1">
+                {loadError || 'Visit not found or inaccessible.'}
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={loadVisit}
+            className="bg-white border-rose-300 text-rose-700 hover:bg-rose-50 shrink-0 rounded-lg"
+          >
+            <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+            Retry
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const actionsList = visit.follow_up_actions || [];
+  const findingsList = visit.findings || [];
+  const totalActions = actionsList.length;
+  const completedActions = actionsList.filter((a) => a.status === 'COMPLETED').length;
+  const hasOverdueActions = actionsList.some((a) => isActionOverdue(a));
+  const smartStatus = computeSmartVisitStatus(visit);
+  const needsDocumentation =
+    smartStatus.key === 'OVERDUE' ||
+    (visit.status === 'IN_PROGRESS' && !visit.discussion_summary);
 
   const tabs = [
     { id: 'overview', label: 'Overview & Prep', Icon: FileText },
-    { id: 'documentation', label: 'Documentation', Icon: CheckCircle2 },
-    { id: 'findings', label: 'Opportunities & Issues', count: visit.findings?.length || 0, Icon: Sparkles },
-    { id: 'actions', label: 'Follow-up Actions', count: totalActions, Icon: ListChecks },
-    { id: 'history', label: 'Customer History', count: customerHistory.length, Icon: History },
-    { id: 'activity', label: 'Activity Log', Icon: Clock },
+    {
+      id: 'documentation',
+      label: 'Documentation',
+      Icon: CheckCircle2,
+      badge: visit.discussion_summary ? 'Done' : null,
+      needsAttention: needsDocumentation,
+    },
+    {
+      id: 'findings',
+      label: 'Opportunities',
+      Icon: Sparkles,
+      badge: String(findingsList.length),
+    },
+    {
+      id: 'actions',
+      label: 'Actions',
+      Icon: ListChecks,
+      badge: `${completedActions}/${totalActions}`,
+      needsAttention: hasOverdueActions,
+    },
+    {
+      id: 'history',
+      label: 'History',
+      Icon: History,
+      badge: String(customerHistory.length),
+    },
   ];
 
+  const lastContactedDate =
+    customerHistory.length > 0 ? customerHistory[0].visit_date : visit.visit_date;
+
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 py-5 space-y-6">
-      <PageHeader
-        title={visit.title}
-        description={`${visit.visit_code} · ${visit.customer_name} · ${visit.meeting_type}`}
-        breadcrumbItems={[
-          { label: 'Customer Visits (CVR)', href: basePath },
-          { label: visit.visit_code || `Visit #${visit.id}` },
-        ]}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => navigate(basePath)}>
-              <ArrowLeft className="w-4 h-4 mr-1.5" />
-              Back
-            </Button>
-            {canDocument && activeTab !== 'documentation' && (
-              <Button
-                type="button"
-                size="sm"
-                className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
-                onClick={() => setActiveTab('documentation')}
-              >
-                <CheckCircle2 className="w-4 h-4 mr-1.5" />
-                Document Meeting
-              </Button>
-            )}
-            {canUpdate && (
-              <Button type="button" variant="outline" size="sm" onClick={() => navigate(`${basePath}/${id}/edit`)}>
-                <Edit3 className="w-4 h-4 mr-1.5" />
-                Edit
-              </Button>
-            )}
-            {canDelete && (
-              <Button type="button" variant="destructive" size="sm" onClick={handleDeleteVisit}>
-                <Trash2 className="w-4 h-4 mr-1.5" />
-                Delete
-              </Button>
-            )}
-          </div>
-        }
+    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 pb-24 sm:pb-8 space-y-6">
+      <CvrDetailHeader
+        visit={visit}
+        basePath={basePath}
+        prepProgress={prepProgress}
+        canUpdate={canUpdate}
+        canDocument={canDocument}
+        canDelete={canDelete}
+        onStartMeeting={handleStartMeeting}
+        onDocumentMeeting={() => setActiveTab('documentation')}
+        onAddFollowUp={() => {
+          setActiveTab('actions');
+          setTimeout(() => actionInputRef.current?.focus(), 100);
+        }}
+        onEdit={() => navigate(`${basePath}/${id}/edit`)}
+        onDuplicate={() => setScheduleDrawer({ open: true, mode: 'duplicate' })}
+        onReschedule={() => setScheduleDrawer({ open: true, mode: 'edit' })}
+        onCancelVisit={handleCancelVisit}
+        onDeleteVisit={handleDeleteVisit}
       />
 
-      {/* Hero Summary Strip */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2 }}
-        className="rounded-2xl border border-blue-200/80 dark:border-blue-900/60 bg-gradient-to-r from-blue-50/80 via-white to-indigo-50/60 dark:from-slate-900 dark:via-slate-900 dark:to-blue-950/30 p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-4"
-      >
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="font-mono text-xs font-semibold px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
-            {visit.visit_code}
-          </span>
-          <VisitStatusBadge status={visit.status} />
-          <MeetingModeBadge mode={visit.meeting_mode} />
-          {visit.outcome && <OutcomeBadge outcome={visit.outcome} />}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-5 text-sm text-slate-700 dark:text-slate-300">
-          <span className="inline-flex items-center gap-1.5 font-medium">
-            <Calendar className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            {formatVisitDate(visit.visit_date)}
-          </span>
-          {visit.start_time && (
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              <Clock className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              {formatTime(visit.start_time)}
-              {visit.end_time ? ` – ${formatTime(visit.end_time)}` : ''}
-            </span>
-          )}
-          {visit.location_details && (
-            isUrlLocation ? (
-              <a
-                href={visit.location_details}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-blue-600 dark:text-blue-400 hover:underline font-medium"
-              >
-                <MapPin className="w-4 h-4" />
-                Join / Open Link
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            ) : (
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                {visit.location_details}
-              </span>
-            )
-          )}
-        </div>
-      </motion.div>
-
-      {/* Main 12-Column Workspace */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* LEFT 8 COLS: Tabbed Workspace */}
-        <div className="xl:col-span-8 space-y-5">
-          {/* Segmented Pill Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200 dark:border-slate-800">
-            {tabs.map(({ id: tabId, label, count, Icon }) => {
-              const isActive = activeTab === tabId;
-              return (
-                <button
-                  key={tabId}
-                  type="button"
-                  onClick={() => setActiveTab(tabId)}
-                  className={cn(
-                    'inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-xl whitespace-nowrap transition-all',
-                    isActive
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200'
-                  )}
-                >
-                  <Icon className="w-4 h-4" />
-                  {label}
-                  {count !== undefined && count > 0 && (
-                    <span
-                      className={cn(
-                        'px-1.5 py-0.5 text-[11px] font-semibold rounded-full tabular-nums',
-                        isActive
-                          ? 'bg-blue-500/50 text-white'
-                          : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                      )}
-                    >
-                      {count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+        {/* Left 8 Columns: Tabs + Content + Activity */}
+        <div className="xl:col-span-8 space-y-5 min-w-0">
+          {/* Scrollable Tabs with Fade Edges on Small Screens */}
+          <div className="relative">
+            <div
+              role="tablist"
+              aria-label="Visit detail sections"
+              className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200 no-scrollbar"
+            >
+              {tabs.map((tab) => {
+                const Icon = tab.Icon;
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={cn(
+                      'relative inline-flex items-center gap-2 px-3 py-2 text-[13px] font-medium rounded-lg whitespace-nowrap transition-colors',
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
+                      isActive
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    )}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{tab.label}</span>
+                    {tab.badge && (
+                      <span
+                        className={cn(
+                          'px-1.5 py-0.5 text-[11px] font-semibold rounded-full tabular-nums',
+                          isActive
+                            ? 'bg-blue-500/60 text-white'
+                            : 'bg-slate-100 text-slate-600'
+                        )}
+                      >
+                        {tab.badge}
+                      </span>
+                    )}
+                    {tab.needsAttention && (
+                      <span
+                        className="w-2 h-2 rounded-full bg-rose-500 shrink-0"
+                        title="Needs attention"
+                        aria-label="Needs attention"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <div
+              className="pointer-events-none absolute right-0 top-0 bottom-2 w-6 bg-gradient-to-l from-slate-50 to-transparent sm:hidden"
+              aria-hidden="true"
+            />
           </div>
 
           {activeTab === 'overview' && (
-            <div className="space-y-5">
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-5">
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100 border-b border-slate-100 dark:border-slate-800 pb-3">
-                  Purpose & Meeting Preparation
-                </h2>
-                <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Purpose</h3>
-                  <p className="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed">
-                    {visit.purpose || 'No purpose specified.'}
-                  </p>
-                </div>
-                <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Agenda</h3>
-                  <p className="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed">
-                    {visit.agenda || 'No agenda specified.'}
-                  </p>
-                </div>
-                {Array.isArray(visit.expected_discussion_points) && visit.expected_discussion_points.length > 0 && (
-                  <div>
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
-                      Expected Discussion Points
-                    </h3>
-                    <ul className="space-y-2">
-                      {visit.expected_discussion_points.map((pt, i) => (
-                        <li key={i} className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300">
-                          <span className="w-5 h-5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[11px] font-semibold flex items-center justify-center shrink-0 mt-0.5">
-                            {i + 1}
-                          </span>
-                          <span>{pt}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                    Meeting Documentation Summary
-                  </h2>
-                  {canDocument && (
-                    <Button type="button" variant="outline" size="sm" onClick={() => setActiveTab('documentation')}>
-                      {visit.discussion_summary ? 'Edit Notes' : 'Add Documentation'}
-                    </Button>
-                  )}
-                </div>
-                {visit.discussion_summary ? (
-                  <div className="space-y-4">
-                    <p className="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed">
-                      {visit.discussion_summary}
-                    </p>
-                    {visit.key_decisions && (
-                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-                        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
-                          Key Decisions
-                        </h3>
-                        <p className="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line">
-                          {visit.key_decisions}
-                        </p>
-                      </div>
-                    )}
-                    {visit.customer_feedback && (
-                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-                        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
-                          Customer Feedback
-                        </h3>
-                        <p className="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line">
-                          {visit.customer_feedback}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-sm text-slate-500">
-                    This visit has not been documented yet. Click &ldquo;Add Documentation&rdquo; after the meeting to record summary, decisions, and feedback.
-                  </p>
-                )}
-              </div>
-            </div>
+            <CvrOverviewTab
+              visit={visit}
+              canUpdate={canUpdate}
+              onVisitUpdated={loadVisit}
+              onPrepProgressChange={setPrepProgress}
+            />
           )}
 
           {activeTab === 'documentation' && (
-            <form
-              onSubmit={handleSaveDocumentation}
-              className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  Meeting Documentation & Outcomes
-                </h2>
-                {visit.documented_at && (
-                  <span className="text-xs text-slate-500">
-                    Last documented by {visit.documented_by_name || visit.documented_by} on{' '}
-                    {formatVisitDate(visit.documented_at)}
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="doc-outcome" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Overall Meeting Outcome
-                  </label>
-                  <select
-                    id="doc-outcome"
-                    disabled={!canDocument}
-                    value={docForm.outcome}
-                    onChange={(e) => setDocForm((p) => ({ ...p, outcome: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                  >
-                    <option value="">Select outcome...</option>
-                    <option value="POSITIVE">Positive</option>
-                    <option value="DEAL_PROGRESSED">Deal Progressed</option>
-                    <option value="FOLLOW_UP_REQUIRED">Follow-up Required</option>
-                    <option value="NEUTRAL">Neutral</option>
-                    <option value="NEEDS_ATTENTION">Needs Attention</option>
-                    <option value="ESCALATED">Escalated</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="doc-status" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Visit Status
-                  </label>
-                  <select
-                    id="doc-status"
-                    disabled={!canDocument}
-                    value={docForm.status}
-                    onChange={(e) => setDocForm((p) => ({ ...p, status: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                  >
-                    <option value="IN_PROGRESS">In Progress</option>
-                    <option value="COMPLETED">Completed</option>
-                    <option value="RESCHEDULED">Rescheduled</option>
-                    <option value="CANCELLED">Cancelled</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="doc-summary" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                  Discussion Summary
-                </label>
-                <textarea
-                  id="doc-summary"
-                  rows={4}
-                  disabled={!canDocument}
-                  value={docForm.discussion_summary}
-                  onChange={(e) => setDocForm((p) => ({ ...p, discussion_summary: e.target.value }))}
-                  placeholder="Summarize key points discussed during the customer interaction..."
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="doc-decisions" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Key Decisions & Agreements
-                  </label>
-                  <textarea
-                    id="doc-decisions"
-                    rows={3}
-                    disabled={!canDocument}
-                    value={docForm.key_decisions}
-                    onChange={(e) => setDocForm((p) => ({ ...p, key_decisions: e.target.value }))}
-                    placeholder="Record decisions made and commitments agreed upon..."
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="doc-feedback" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Customer Feedback
-                  </label>
-                  <textarea
-                    id="doc-feedback"
-                    rows={3}
-                    disabled={!canDocument}
-                    value={docForm.customer_feedback}
-                    onChange={(e) => setDocForm((p) => ({ ...p, customer_feedback: e.target.value }))}
-                    placeholder="Capture customer sentiment, satisfaction, or specific feedback..."
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-
-              {/* Participant Attendance */}
-              {docForm.attendance.length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <span className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Participant Attendance
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {docForm.attendance.map((att, idx) => (
-                      <div
-                        key={att.username}
-                        className="flex items-center justify-between px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60"
-                      >
-                        <span className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
-                          {att.name}
-                        </span>
-                        <select
-                          aria-label={`Attendance for ${att.name}`}
-                          disabled={!canDocument}
-                          value={att.attendance_status}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setDocForm((p) => {
-                              const next = [...p.attendance];
-                              next[idx] = { ...next[idx], attendance_status: val };
-                              return { ...p, attendance: next };
-                            });
-                          }}
-                          className="text-xs px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
-                        >
-                          <option value="INVITED">Invited</option>
-                          <option value="ATTENDED">Attended</option>
-                          <option value="ABSENT">Absent</option>
-                        </select>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {canDocument && (
-                <div className="flex justify-end pt-2">
-                  <Button
-                    type="submit"
-                    className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm px-5"
-                    disabled={savingDoc}
-                  >
-                    <CheckCircle2 className="w-4 h-4 mr-1.5" />
-                    {savingDoc ? 'Saving...' : 'Save Documentation'}
-                  </Button>
-                </div>
-              )}
-            </form>
+            <CvrDocumentationCard
+              visit={visit}
+              canDocument={canDocument}
+              onSaved={loadVisit}
+              onDirtyChange={setHasUnsavedChanges}
+            />
           )}
 
           {activeTab === 'findings' && (
-            <div className="space-y-5">
+            <div className="space-y-4">
               {canDocument && (
                 <form
                   onSubmit={handleAddFinding}
-                  className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4"
+                  className="bg-white rounded-[12px] border border-slate-200 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-wrap items-center gap-2"
                 >
-                  <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                    Record Opportunity, Upsell, Concern, or Support Issue
-                  </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
-                    <div>
-                      <label htmlFor="find-type" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                        Type
-                      </label>
-                      <select
-                        id="find-type"
-                        value={findingForm.finding_type}
-                        onChange={(e) => setFindingForm((p) => ({ ...p, finding_type: e.target.value }))}
-                        className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                      >
-                        <option value="OPPORTUNITY">Business Opportunity</option>
-                        <option value="UPSELL">Upselling Requirement</option>
-                        <option value="CONCERN">Customer Concern</option>
-                        <option value="SUPPORT_ISSUE">Support Issue</option>
-                      </select>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label htmlFor="find-title" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                        Title <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        id="find-title"
-                        type="text"
-                        required
-                        value={findingForm.title}
-                        onChange={(e) => setFindingForm((p) => ({ ...p, title: e.target.value }))}
-                        placeholder="e.g., Additional 25 Microsoft 365 licenses"
-                        className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="find-severity" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                        Priority / Severity
-                      </label>
-                      <select
-                        id="find-severity"
-                        value={findingForm.severity}
-                        onChange={(e) => setFindingForm((p) => ({ ...p, severity: e.target.value }))}
-                        className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                      >
-                        <option value="LOW">Low</option>
-                        <option value="MEDIUM">Medium</option>
-                        <option value="HIGH">High</option>
-                        <option value="CRITICAL">Critical</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                    <div className="sm:col-span-2">
-                      <label htmlFor="find-desc" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                        Details
-                      </label>
-                      <input
-                        id="find-desc"
-                        type="text"
-                        value={findingForm.description}
-                        onChange={(e) => setFindingForm((p) => ({ ...p, description: e.target.value }))}
-                        placeholder="Context or requirements..."
-                        className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                      />
-                    </div>
-                    {['OPPORTUNITY', 'UPSELL'].includes(findingForm.finding_type) ? (
-                      <div>
-                        <label htmlFor="find-val" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                          Est. Value (INR)
-                        </label>
-                        <input
-                          id="find-val"
-                          type="number"
-                          min="0"
-                          value={findingForm.estimated_value}
-                          onChange={(e) => setFindingForm((p) => ({ ...p, estimated_value: e.target.value }))}
-                          placeholder="0.00"
-                          className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                        />
-                      </div>
-                    ) : (
-                      <div>
-                        <label htmlFor="find-ticket" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                          Helpdesk Ticket Ref (Optional)
-                        </label>
-                        <input
-                          id="find-ticket"
-                          type="text"
-                          value={findingForm.linked_ticket_ref}
-                          onChange={(e) => setFindingForm((p) => ({ ...p, linked_ticket_ref: e.target.value }))}
-                          placeholder="e.g., TKT-1042"
-                          className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex justify-end">
-                    <Button
-                      type="submit"
-                      size="sm"
-                      className="bg-blue-600 hover:bg-blue-700 text-white"
-                      disabled={addingFinding}
-                    >
-                      <Plus className="w-4 h-4 mr-1" />
-                      {addingFinding ? 'Adding...' : 'Add Finding'}
-                    </Button>
-                  </div>
+                  <select
+                    aria-label="Finding type"
+                    value={findingForm.finding_type}
+                    onChange={(e) =>
+                      setFindingForm((p) => ({ ...p, finding_type: e.target.value }))
+                    }
+                    className="h-9 px-2.5 text-xs rounded-lg border border-slate-200 bg-white"
+                  >
+                    <option value="OPPORTUNITY">Opportunity</option>
+                    <option value="UPSELL">Upsell</option>
+                    <option value="CONCERN">Concern</option>
+                    <option value="SUPPORT_ISSUE">Support Issue</option>
+                  </select>
+                  <input
+                    type="text"
+                    required
+                    value={findingForm.title}
+                    onChange={(e) =>
+                      setFindingForm((p) => ({ ...p, title: e.target.value }))
+                    }
+                    placeholder="Capture an opportunity, upsell, concern, or support issue..."
+                    className="flex-1 min-w-[200px] h-9 px-3 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={addingFinding}
+                    className="h-9 bg-blue-600 hover:bg-blue-700 text-white rounded-lg gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Finding
+                  </Button>
                 </form>
               )}
 
-              <div className="space-y-3">
-                {(visit.findings || []).length === 0 ? (
-                  <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-10 text-center text-sm text-slate-500">
-                    No opportunities or issues recorded for this visit yet.
-                  </div>
-                ) : (
-                  visit.findings.map((f) => (
+              {findingsList.length === 0 ? (
+                <div className="bg-white rounded-[12px] border border-slate-200 p-10 text-center space-y-2">
+                  <Sparkles className="w-9 h-9 text-slate-300 mx-auto" />
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    No opportunities or issues logged
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Record upsells, new requirements, or customer concerns discovered during this visit.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {findingsList.map((f) => (
                     <div
                       key={f.id}
-                      className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-wrap items-start justify-between gap-4"
+                      className="bg-white rounded-[12px] border border-slate-200 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-start justify-between gap-3"
                     >
-                      <div className="space-y-1.5 flex-1 min-w-[240px]">
-                        <div className="flex items-center gap-2 flex-wrap">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
                           <FindingTypeBadge type={f.finding_type} />
-                          <span className="text-xs px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">
-                            {f.severity}
+                          <span className="text-sm font-semibold text-slate-900">
+                            {f.title}
                           </span>
-                          {f.estimated_value && (
-                            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                              Est. ₹{Number(f.estimated_value).toLocaleString('en-IN')}
-                            </span>
-                          )}
-                          {f.linked_ticket_ref && (
-                            <span className="text-xs text-indigo-600 dark:text-indigo-400 font-medium">
-                              Ticket: {f.linked_ticket_ref}
-                            </span>
-                          )}
                         </div>
-                        <h3 className="font-semibold text-slate-900 dark:text-slate-100">{f.title}</h3>
-                        {f.description && <p className="text-sm text-slate-600 dark:text-slate-400">{f.description}</p>}
-                      </div>
-
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {canDocument && (
-                          <select
-                            aria-label={`Status for ${f.title}`}
-                            value={f.status}
-                            onChange={(e) => handleUpdateFindingStatus(f.id, e.target.value)}
-                            className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
-                          >
-                            <option value="OPEN">Open</option>
-                            <option value="IN_PROGRESS">In Progress</option>
-                            <option value="CONVERTED">Converted</option>
-                            <option value="RESOLVED">Resolved</option>
-                            <option value="CLOSED">Closed</option>
-                          </select>
+                        {f.description && (
+                          <p className="text-xs text-slate-600">{f.description}</p>
                         )}
-                        {['OPPORTUNITY', 'UPSELL'].includes(f.finding_type) && canPromoteOpp && (
-                          f.linked_opportunity_id ? (
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {canPromoteOpp &&
+                          ['OPPORTUNITY', 'UPSELL'].includes(f.finding_type) &&
+                          !f.opportunity_id && (
                             <Button
                               type="button"
+                              size="sm"
                               variant="outline"
-                              size="sm"
-                              onClick={() => navigate(`/${username}/dashboard/opportunities/view/${f.linked_opportunity_id}`)}
-                            >
-                              View Opportunity
-                              <ArrowUpRight className="w-3.5 h-3.5 ml-1" />
-                            </Button>
-                          ) : (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
                               onClick={() => handlePromoteOpportunity(f.id)}
+                              className="h-7 text-xs rounded-lg gap-1"
                             >
-                              <Sparkles className="w-3.5 h-3.5 mr-1" />
-                              Promote to Opportunity
+                              Promote
+                              <ArrowUpRight className="w-3 h-3" />
                             </Button>
-                          )
+                          )}
+                        {f.opportunity_id && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-medium">
+                            Opp #{f.opportunity_id}
+                          </span>
                         )}
                         {canDocument && (
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
-                            aria-label="Delete finding"
+                            aria-label={`Delete finding ${f.title}`}
                             onClick={() => handleDeleteFinding(f.id)}
+                            className="h-7 w-7 text-rose-500 hover:bg-rose-50"
                           >
-                            <Trash2 className="w-4 h-4 text-rose-500" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </Button>
                         )}
                       </div>
                     </div>
-                  ))
-                )}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
           {activeTab === 'actions' && (
-            <div className="space-y-5">
+            <div className="space-y-4">
               {canAssignActions && (
                 <form
                   onSubmit={handleAddAction}
-                  className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4"
+                  className="bg-white rounded-[12px] border border-slate-200 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-wrap items-center gap-2"
                 >
-                  <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Assign Follow-up Action</h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
-                    <div className="sm:col-span-2">
-                      <label htmlFor="act-title" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                        Action Title <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        id="act-title"
-                        type="text"
-                        required
-                        value={actionForm.title}
-                        onChange={(e) => setActionForm((p) => ({ ...p, title: e.target.value }))}
-                        placeholder="e.g., Send revised renewal proposal"
-                        className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="act-assignee" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                        Assign To
-                      </label>
-                      <select
-                        id="act-assignee"
-                        value={actionForm.assigned_to}
-                        onChange={(e) => setActionForm((p) => ({ ...p, assigned_to: e.target.value }))}
-                        className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                      >
-                        <option value="">Myself ({username})</option>
-                        {cvrUsers.map((u) => (
-                          <option key={u.username} value={u.username}>
-                            {u.name || u.username}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="act-due" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                        Target Date
-                      </label>
-                      <input
-                        id="act-due"
-                        type="date"
-                        value={actionForm.due_date}
-                        onChange={(e) => setActionForm((p) => ({ ...p, due_date: e.target.value }))}
-                        className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5 items-end">
-                    <div className="sm:col-span-2">
-                      <label htmlFor="act-desc" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                        Description / Instructions
-                      </label>
-                      <input
-                        id="act-desc"
-                        type="text"
-                        value={actionForm.description}
-                        onChange={(e) => setActionForm((p) => ({ ...p, description: e.target.value }))}
-                        placeholder="Additional context..."
-                        className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="act-prio" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                        Priority
-                      </label>
-                      <select
-                        id="act-prio"
-                        value={actionForm.priority}
-                        onChange={(e) => setActionForm((p) => ({ ...p, priority: e.target.value }))}
-                        className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-                      >
-                        <option value="LOW">Low</option>
-                        <option value="MEDIUM">Medium</option>
-                        <option value="HIGH">High</option>
-                        <option value="URGENT">Urgent</option>
-                      </select>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={actionForm.sync_to_task}
-                          onChange={(e) => setActionForm((p) => ({ ...p, sync_to_task: e.target.checked }))}
-                          className="rounded border-slate-300 text-blue-600"
-                        />
-                        Sync to Tasks
-                      </label>
-                      <Button
-                        type="submit"
-                        size="sm"
-                        className="bg-blue-600 hover:bg-blue-700 text-white"
-                        disabled={addingAction}
-                      >
-                        <Plus className="w-4 h-4 mr-1" />
-                        {addingAction ? 'Adding...' : 'Assign'}
-                      </Button>
-                    </div>
-                  </div>
+                  <input
+                    ref={actionInputRef}
+                    type="text"
+                    required
+                    value={actionForm.title}
+                    onChange={(e) =>
+                      setActionForm((p) => ({ ...p, title: e.target.value }))
+                    }
+                    placeholder="Add a follow-up action..."
+                    className="flex-1 min-w-[200px] h-9 px-3 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                  <select
+                    aria-label="Action assignee"
+                    value={actionForm.assigned_to}
+                    onChange={(e) =>
+                      setActionForm((p) => ({ ...p, assigned_to: e.target.value }))
+                    }
+                    className="h-9 px-2.5 text-xs rounded-lg border border-slate-200 bg-white"
+                  >
+                    <option value="">Owner (Host)</option>
+                    {cvrUsers.map((u) => (
+                      <option key={u.username} value={u.username}>
+                        {u.name || u.username}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="date"
+                    aria-label="Due date"
+                    value={actionForm.due_date}
+                    onChange={(e) =>
+                      setActionForm((p) => ({ ...p, due_date: e.target.value }))
+                    }
+                    className="h-9 px-2.5 text-xs rounded-lg border border-slate-200 bg-white"
+                  />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={addingAction}
+                    className="h-9 bg-blue-600 hover:bg-blue-700 text-white rounded-lg gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Action
+                  </Button>
                 </form>
               )}
 
-              <div className="space-y-3">
-                {(visit.follow_up_actions || []).length === 0 ? (
-                  <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-10 text-center text-sm text-slate-500">
-                    No follow-up actions assigned yet.
-                  </div>
-                ) : (
-                  visit.follow_up_actions.map((act) => {
+              {actionsList.length === 0 ? (
+                <div className="bg-white rounded-[12px] border border-slate-200 p-10 text-center space-y-2">
+                  <ListChecks className="w-9 h-9 text-slate-300 mx-auto" />
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    No follow-up actions yet
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Assign owners and due dates for post-meeting next steps above.
+                  </p>
+                </div>
+              ) : (
+                <div className="bg-white rounded-[12px] border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+                  {actionsList.map((act) => {
                     const overdue = isActionOverdue(act);
                     const assigneeName = act.assigned_to_name || act.assigned_to;
                     return (
                       <div
                         key={act.id}
                         className={cn(
-                          'bg-white dark:bg-slate-900 rounded-2xl border p-4 sm:p-5 shadow-sm flex flex-wrap items-start justify-between gap-4',
-                          overdue
-                            ? 'border-rose-200 dark:border-rose-900/60 bg-rose-50/20 dark:bg-rose-950/10'
-                            : 'border-slate-200/90 dark:border-slate-800'
+                          'p-4 flex flex-wrap items-center justify-between gap-3',
+                          overdue && 'bg-rose-50/40'
                         )}
                       >
-                        <div className="space-y-1.5 flex-1 min-w-[240px]">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <PriorityBadge priority={act.priority} />
-                            <span className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-                              <span className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold flex items-center justify-center">
+                        <div className="space-y-1 min-w-0">
+                          <div className="text-sm font-semibold text-slate-900">
+                            {act.title}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                            <span className="inline-flex items-center gap-1">
+                              <span className="w-4 h-4 rounded-full bg-slate-200 text-[9px] font-semibold flex items-center justify-center text-slate-700">
                                 {getInitials(assigneeName)}
                               </span>
-                              <strong>{assigneeName}</strong>
+                              {assigneeName}
                             </span>
                             {act.due_date && (
-                              <span
-                                className={cn(
-                                  'text-xs',
-                                  overdue ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-500'
-                                )}
-                              >
+                              <span className={overdue ? 'text-rose-600 font-semibold' : ''}>
                                 · Due {formatVisitDate(act.due_date)}
                                 {overdue && ' (Overdue)'}
                               </span>
                             )}
-                            {act.task_id && (
-                              <button
-                                type="button"
-                                onClick={() => navigate(`/${username}/dashboard/tasks/${act.task_id}`)}
-                                className="text-xs text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5 font-medium"
-                              >
-                                Task #{act.task_id}
-                                <ArrowUpRight className="w-3 h-3" />
-                              </button>
-                            )}
+                            <PriorityBadge priority={act.priority} />
                           </div>
-                          <h3 className="font-semibold text-slate-900 dark:text-slate-100">{act.title}</h3>
-                          {act.description && <p className="text-sm text-slate-600 dark:text-slate-400">{act.description}</p>}
-                          {act.progress_notes && (
-                            <p className="text-xs text-slate-500 italic">Progress: {act.progress_notes}</p>
-                          )}
                         </div>
 
                         <div className="flex items-center gap-2">
                           <select
-                            aria-label={`Update status for ${act.title}`}
+                            aria-label={`Status for ${act.title}`}
                             value={act.status}
-                            onChange={(e) => handleUpdateAction(act.id, { status: e.target.value })}
+                            onChange={(e) =>
+                              handleUpdateAction(act.id, { status: e.target.value })
+                            }
                             className={cn(
-                              'px-2.5 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700',
+                              'h-8 px-2.5 text-xs font-medium rounded-lg border border-slate-200',
                               ACTION_STATUS_META[act.status]?.cls || ''
                             )}
                           >
@@ -1084,44 +803,52 @@ export default function CVRDetailPage() {
                               type="button"
                               variant="ghost"
                               size="icon"
-                              aria-label="Delete action"
+                              aria-label={`Delete action ${act.title}`}
                               onClick={() => handleDeleteAction(act.id)}
+                              className="h-8 w-8 text-rose-500 hover:bg-rose-50"
                             >
-                              <Trash2 className="w-4 h-4 text-rose-500" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             </Button>
                           )}
                         </div>
                       </div>
                     );
-                  })
-                )}
-              </div>
+                  })}
+                </div>
+              )}
             </div>
           )}
 
           {activeTab === 'history' && (
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            <div className="bg-white rounded-[12px] border border-slate-200 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-3">
+              <h2 className="text-[16px] font-semibold text-slate-900">
                 Previous Visits with {visit.customer_name}
               </h2>
               {customerHistory.length === 0 ? (
-                <p className="text-sm text-slate-500">No other visits recorded for this customer.</p>
+                <div className="py-8 text-center space-y-1.5">
+                  <History className="w-8 h-8 text-slate-300 mx-auto" />
+                  <p className="text-sm text-slate-500">
+                    No previous visits recorded for this customer.
+                  </p>
+                </div>
               ) : (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                <div className="divide-y divide-slate-100">
                   {customerHistory.map((h) => (
                     <div
                       key={h.id}
                       onClick={() => navigate(`${basePath}/${h.id}`)}
-                      className="py-3.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 px-3 rounded-xl transition-colors"
+                      className="py-3 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-50 px-2 rounded-lg transition-colors"
                     >
                       <div>
-                        <div className="font-semibold text-slate-900 dark:text-slate-100">{h.title}</div>
+                        <div className="text-sm font-semibold text-slate-900">
+                          {h.purpose || h.title}
+                        </div>
                         <div className="text-xs text-slate-500 mt-0.5">
-                          <span className="font-mono">{h.visit_code}</span> · {formatVisitDate(h.visit_date)} ·{' '}
-                          {h.meeting_type}
+                          <span className="font-mono">{h.visit_code}</span> ·{' '}
+                          {formatVisitDate(h.visit_date)} · {h.meeting_type}
                         </div>
                       </div>
-                      <VisitStatusBadge status={h.status} />
+                      <SmartVisitStatusBadge visit={h} />
                     </div>
                   ))}
                 </div>
@@ -1129,185 +856,45 @@ export default function CVRDetailPage() {
             </div>
           )}
 
-          {activeTab === 'activity' && (
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Activity Log</h2>
-              {(visit.activities || []).length === 0 ? (
-                <p className="text-sm text-slate-500">No activity recorded yet.</p>
-              ) : (
-                <ul className="space-y-3 text-sm">
-                  {visit.activities.map((act) => {
-                    const actorName = act.actor_name || act.actor_id;
-                    return (
-                      <li
-                        key={act.id}
-                        className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-2.5 last:border-b-0"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
-                            {getInitials(actorName)}
-                          </span>
-                          <div>
-                            <span className="font-medium text-slate-800 dark:text-slate-200">{actorName}</span>{' '}
-                            <span className="text-slate-600 dark:text-slate-400">
-                              {act.action.replace(/_/g, ' ').toLowerCase()}
-                            </span>
-                          </div>
-                        </div>
-                        <span className="text-xs text-slate-400 whitespace-nowrap">
-                          {new Date(act.created_at).toLocaleString()}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          )}
+          {/* Comments (@mentions) + Collapsible Activity & Audit Timeline */}
+          <CvrActivitySection
+            visitId={visit.id}
+            activities={visit.activities || []}
+            users={cvrUsers}
+            currentUserName={currentUser?.name || username || 'You'}
+          />
         </div>
 
-        {/* RIGHT 4 COLS: Sticky Context Sidebar */}
-        <aside className="xl:col-span-4 space-y-5 xl:sticky xl:top-5">
-          {/* Customer & Contact Card */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-sm space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold text-sm flex items-center justify-center shrink-0">
-                {getInitials(visit.customer_name)}
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Customer</div>
-                <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {visit.customer_name}
-                </div>
-              </div>
-            </div>
-
-            {Array.isArray(visit.customer_contacts) && visit.customer_contacts.length > 0 ? (
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3 text-sm">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Contact Persons ({visit.customer_contacts.length})
-                </div>
-                <div className="space-y-3">
-                  {visit.customer_contacts.map((c, idx) => (
-                    <div
-                      key={`${c.id || c.name}-${idx}`}
-                      className="space-y-1 pb-2.5 border-b border-slate-100 dark:border-slate-800/70 last:border-b-0 last:pb-0"
-                    >
-                      <div className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-200">
-                        <User className="w-4 h-4 text-slate-400 shrink-0" />
-                        <span className="truncate">{c.name}</span>
-                        {c.tag && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">
-                            {c.tag}
-                          </span>
-                        )}
-                      </div>
-                      {c.email && (
-                        <a
-                          href={`mailto:${c.email}`}
-                          className="flex items-center gap-2 text-xs text-blue-600 dark:text-blue-400 hover:underline pl-6"
-                        >
-                          <Mail className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">{c.email}</span>
-                        </a>
-                      )}
-                      {c.phone && (
-                        <a
-                          href={`tel:${c.phone}`}
-                          className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 hover:underline pl-6"
-                        >
-                          <Phone className="w-3.5 h-3.5 shrink-0" />
-                          <span>{c.phone}</span>
-                        </a>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : (visit.contact_name || visit.contact_email || visit.contact_phone) && (
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 text-sm">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Contact Person</div>
-                {visit.contact_name && (
-                  <div className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-200">
-                    <User className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span>{visit.contact_name}</span>
-                  </div>
-                )}
-                {visit.contact_email && (
-                  <a
-                    href={`mailto:${visit.contact_email}`}
-                    className="flex items-center gap-2 text-xs text-blue-600 dark:text-blue-400 hover:underline"
-                  >
-                    <Mail className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">{visit.contact_email}</span>
-                  </a>
-                )}
-                {visit.contact_phone && (
-                  <a
-                    href={`tel:${visit.contact_phone}`}
-                    className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 hover:underline"
-                  >
-                    <Phone className="w-3.5 h-3.5 shrink-0" />
-                    <span>{visit.contact_phone}</span>
-                  </a>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Visit Progress Card */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-sm space-y-3">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Interaction Progress</h2>
-            <div className="grid grid-cols-2 gap-3 text-center">
-              <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 p-3 border border-slate-100 dark:border-slate-800">
-                <div className="text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                  {completedActions}/{totalActions}
-                </div>
-                <div className="text-[11px] text-slate-500">Actions Done</div>
-              </div>
-              <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 p-3 border border-slate-100 dark:border-slate-800">
-                <div className="text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                  {visit.findings?.length || 0}
-                </div>
-                <div className="text-[11px] text-slate-500">Findings Logged</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Internal Participants Card */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-sm space-y-3.5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <Users className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                Internal Participants ({visit.participants?.length || 0})
-              </h2>
-            </div>
-            <ul className="space-y-2.5">
-              {(visit.participants || []).map((p) => {
-                const pName = p.name || p.username;
-                return (
-                  <li key={p.username} className="flex items-center justify-between gap-2 text-sm">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
-                        {getInitials(pName)}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="font-medium text-slate-800 dark:text-slate-200 truncate text-xs">
-                          {pName}
-                        </div>
-                        <div className="text-[11px] text-slate-400">{p.role}</div>
-                      </div>
-                    </div>
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">
-                      {p.attendance_status}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </aside>
+        {/* Right 4 Columns: Sticky Context Sidebar */}
+        <CvrDetailSidebar
+          visit={visit}
+          username={username}
+          users={cvrUsers}
+          prepProgress={prepProgress}
+          lastContactedDate={lastContactedDate}
+          canUpdate={canUpdate}
+          onVisitUpdated={loadVisit}
+        />
       </div>
+
+      {/* Reschedule / Duplicate Slide-Over */}
+      <CvrScheduleDrawer
+        open={scheduleDrawer.open}
+        onOpenChange={(open) => setScheduleDrawer((p) => ({ ...p, open }))}
+        initialVisit={visit}
+        mode={scheduleDrawer.mode}
+        users={cvrUsers}
+        customers={[]}
+        existingVisits={[]}
+        onOpenFullPage={() =>
+          navigate(
+            scheduleDrawer.mode === 'edit'
+              ? `${basePath}/${visit.id}/edit`
+              : `${basePath}/new`
+          )
+        }
+        onSaved={loadVisit}
+      />
     </div>
   );
 }

@@ -1,48 +1,63 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { motion } from 'framer-motion';
 import {
   Calendar as CalendarIcon,
   Plus,
-  Search,
-  CheckCircle2,
-  Clock,
-  AlertTriangle,
-  Users,
-  FileText,
-  Sparkles,
   ListChecks,
-  Eye,
-  Edit3,
-  Trash2,
   RefreshCw,
   LayoutGrid,
   List,
   ArrowUpRight,
-  X,
+  Clock,
 } from 'lucide-react';
+import api from '@/lib/axiosInstance';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/breadcrumb.jsx';
-import Pagination from '@/components/layouts/Pagination.jsx';
 import { usePermissions } from '@/context/PermissionsContext';
 import { PERMISSIONS } from '@/constants/permissions';
 import { cn } from '@/lib/utils';
-import { toast } from '@/utils/toast';
-import { confirmDeleteToast } from '../utils/cvrToasts';
-import { fetchCvrVisits, fetchCvrStats, fetchCvrActions } from '../cvrSlice';
+import { toast, dynaura } from '@/utils/toast';
+import {
+  fetchCvrVisits,
+  fetchCvrStats,
+  fetchCvrActions,
+  fetchCvrUsers,
+} from '../cvrSlice';
 import { cvrService } from '../services/cvrService';
 import CvrCalendarView from '../components/CvrCalendarView';
+import CvrKpiStrip from '../components/CvrKpiStrip';
+import CvrFilterBar from '../components/CvrFilterBar';
+import CvrVisitList from '../components/CvrVisitList';
+import CvrDetailDrawer from '../components/CvrDetailDrawer';
+import CvrScheduleDrawer from '../components/CvrScheduleDrawer';
 import {
-  VisitStatusBadge,
-  MeetingModeBadge,
+  CvrListSkeleton,
+  CvrEmptyState,
+  CvrErrorState,
+} from '../components/CvrStates';
+import {
   PriorityBadge,
   ACTION_STATUS_META,
   formatVisitDate,
-  formatTime,
   getInitials,
   isActionOverdue,
+  getTodayYmd,
 } from '../components/CvrBadges';
+
+const VIEW_STORAGE_KEY = 'cvr_preferred_view_v1';
+
+function getInitialViewMode() {
+  try {
+    const saved = localStorage.getItem(VIEW_STORAGE_KEY);
+    if (saved === 'table' || saved === 'grid' || saved === 'calendar') {
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'table';
+}
 
 export default function CVRPage() {
   const navigate = useNavigate();
@@ -51,19 +66,102 @@ export default function CVRPage() {
   const { hasAnyPermission } = usePermissions();
 
   const canCreate = hasAnyPermission([PERMISSIONS.CVR_CREATE]);
-  const canUpdate = hasAnyPermission([PERMISSIONS.CVR_UPDATE, PERMISSIONS.CVR_MANAGE_ALL]);
-  const canDelete = hasAnyPermission([PERMISSIONS.CVR_DELETE, PERMISSIONS.CVR_MANAGE_ALL]);
+  const canUpdate = hasAnyPermission([
+    PERMISSIONS.CVR_UPDATE,
+    PERMISSIONS.CVR_MANAGE_ALL,
+  ]);
+  const canDelete = hasAnyPermission([
+    PERMISSIONS.CVR_DELETE,
+    PERMISSIONS.CVR_MANAGE_ALL,
+  ]);
+  const canDocument = hasAnyPermission([
+    PERMISSIONS.CVR_DOCUMENT,
+    PERMISSIONS.CVR_UPDATE,
+    PERMISSIONS.CVR_MANAGE_ALL,
+  ]);
+  const canAssignActions = hasAnyPermission([
+    PERMISSIONS.CVR_ASSIGN_ACTIONS,
+    PERMISSIONS.CVR_UPDATE,
+    PERMISSIONS.CVR_MANAGE_ALL,
+  ]);
+  const canPromoteOpp = hasAnyPermission([PERMISSIONS.OPPORTUNITIES_CREATE]);
 
-  const { visits, pagination, stats, actions, loading, actionsLoading } = useSelector((state) => state.cvr);
+  const {
+    visits,
+    pagination,
+    stats,
+    users,
+    actions,
+    loading,
+    actionsLoading,
+    error,
+  } = useSelector((state) => state.cvr);
 
-  const [activeTab, setActiveTab] = useState('all'); // all | my_visits | upcoming | pending_documentation | actions | calendar
-  const [layoutMode, setLayoutMode] = useState('table'); // table | grid
+  const initialView = getInitialViewMode();
+  const [activeTab, setActiveTab] = useState(
+    initialView === 'calendar' ? 'calendar' : 'all'
+  );
+  const [layoutMode, setLayoutMode] = useState(
+    initialView === 'calendar' ? 'table' : initialView
+  );
+  const [activeKpi, setActiveKpi] = useState('total');
+
+  // Filters
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [modeFilter, setModeFilter] = useState('');
+  const [hostFilter, setHostFilter] = useState('');
+  const [customerFilter, setCustomerFilter] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [page, setPage] = useState(1);
 
+  const [customers, setCustomers] = useState([]);
+
+  // Drawers
+  const [detailState, setDetailState] = useState({
+    open: false,
+    visitId: null,
+    tab: 'overview',
+  });
+  const [scheduleState, setScheduleState] = useState({
+    open: false,
+    mode: 'create',
+    visit: null,
+  });
+
+  // Optimistic undo-delete tracking
+  const [pendingDeleteIds, setPendingDeleteIds] = useState([]);
+  const deleteTimersRef = useRef({});
+
   const basePath = `/${username}/dashboard/cvr`;
+  const todayYmd = getTodayYmd();
+  const isTodayActive = startDate === todayYmd && endDate === todayYmd;
+
+  // Persist view choice in localStorage
+  const handleLayoutSwitch = (nextView) => {
+    try {
+      localStorage.setItem(VIEW_STORAGE_KEY, nextView);
+    } catch {
+      // ignore
+    }
+    if (nextView === 'calendar') {
+      setActiveTab('calendar');
+    } else {
+      setLayoutMode(nextView);
+      if (activeTab === 'calendar') {
+        setActiveTab('all');
+      }
+    }
+  };
+
+  useEffect(() => {
+    dispatch(fetchCvrUsers());
+    api
+      .get('/all-customer-details')
+      .then((res) => setCustomers(res.data?.customers || []))
+      .catch(() => {});
+  }, [dispatch]);
 
   const loadData = useCallback(() => {
     dispatch(fetchCvrStats());
@@ -76,26 +174,170 @@ export default function CVRPage() {
           search: search || undefined,
           status: statusFilter || undefined,
           meetingMode: modeFilter || undefined,
+          participant: hostFilter || undefined,
+          customerId: customerFilter || undefined,
+          startDate: startDate || undefined,
+          endDate: endDate || undefined,
           page,
-          limit: 15,
+          limit: 20,
         })
       );
     }
-  }, [dispatch, activeTab, search, statusFilter, modeFilter, page]);
+  }, [
+    dispatch,
+    activeTab,
+    search,
+    statusFilter,
+    modeFilter,
+    hostFilter,
+    customerFilter,
+    startDate,
+    endDate,
+    page,
+  ]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
+  // Cleanup delete timers on unmount
+  useEffect(() => {
+    const timers = deleteTimersRef.current;
+    return () => {
+      Object.values(timers).forEach(clearTimeout);
+    };
+  }, []);
+
+  const handleClearFilters = () => {
+    setSearch('');
+    setStatusFilter('');
+    setModeFilter('');
+    setHostFilter('');
+    setCustomerFilter('');
+    setStartDate('');
+    setEndDate('');
+    setActiveKpi('total');
     setPage(1);
-    loadData();
+  };
+
+  const handleToggleToday = () => {
+    setPage(1);
+    if (isTodayActive) {
+      setStartDate('');
+      setEndDate('');
+    } else {
+      setStartDate(todayYmd);
+      setEndDate(todayYmd);
+      if (activeTab === 'calendar' || activeTab === 'actions') {
+        setActiveTab('all');
+      }
+    }
+  };
+
+  const handleSelectKpi = (kpiId) => {
+    setActiveKpi(kpiId);
+    setPage(1);
+    if (kpiId === 'total') {
+      setActiveTab('all');
+      setStatusFilter('');
+    } else if (kpiId === 'upcoming') {
+      setActiveTab('upcoming');
+      setStatusFilter('');
+    } else if (kpiId === 'completed') {
+      setActiveTab('all');
+      setStatusFilter('COMPLETED');
+    } else if (kpiId === 'pending_actions' || kpiId === 'overdue') {
+      setActiveTab('actions');
+    } else if (kpiId === 'findings') {
+      setActiveTab('all');
+      setStatusFilter('');
+    }
+  };
+
+  const handleStartVisit = async (visit) => {
+    if (canUpdate && visit.status === 'SCHEDULED') {
+      try {
+        await cvrService.updateVisit(visit.id, { status: 'IN_PROGRESS' });
+        loadData();
+      } catch {
+        // still open notes drawer
+      }
+    }
+    setDetailState({ open: true, visitId: visit.id, tab: 'notes' });
+  };
+
+  const handleCancelVisit = async (visit) => {
+    try {
+      await cvrService.updateVisit(visit.id, { status: 'CANCELLED' });
+      toast.success('Visit cancelled');
+      loadData();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to cancel visit');
+    }
+  };
+
+  const handleDeleteVisitWithUndo = (visit) => {
+    setPendingDeleteIds((prev) => [...prev, visit.id]);
+    const timer = setTimeout(async () => {
+      delete deleteTimersRef.current[visit.id];
+      try {
+        await cvrService.deleteVisit(visit.id);
+        setPendingDeleteIds((prev) => prev.filter((id) => id !== visit.id));
+        loadData();
+      } catch (err) {
+        setPendingDeleteIds((prev) => prev.filter((id) => id !== visit.id));
+        toast.error(err.response?.data?.message || 'Failed to delete visit');
+      }
+    }, 5000);
+
+    deleteTimersRef.current[visit.id] = timer;
+
+    dynaura.info({
+      id: `undo-delete-${visit.id}`,
+      title: 'Visit deleted',
+      description: `${visit.purpose || visit.title} was removed.`,
+      duration: 5000,
+      button: {
+        title: 'Undo',
+        onClick: () => {
+          clearTimeout(deleteTimersRef.current[visit.id]);
+          delete deleteTimersRef.current[visit.id];
+          setPendingDeleteIds((prev) => prev.filter((id) => id !== visit.id));
+          toast.success('Visit restored');
+        },
+      },
+    });
+  };
+
+  const handleBulkComplete = async (ids) => {
+    try {
+      await Promise.all(
+        ids.map((id) => cvrService.updateVisit(id, { status: 'COMPLETED' }))
+      );
+      toast.success(`${ids.length} visit(s) marked completed`);
+      loadData();
+    } catch {
+      toast.error('Some visits could not be updated');
+    }
+  };
+
+  const handleBulkCancel = async (ids) => {
+    try {
+      await Promise.all(
+        ids.map((id) => cvrService.updateVisit(id, { status: 'CANCELLED' }))
+      );
+      toast.success(`${ids.length} visit(s) cancelled`);
+      loadData();
+    } catch {
+      toast.error('Some visits could not be cancelled');
+    }
   };
 
   const handleActionStatusChange = async (action, newStatus) => {
     try {
-      await cvrService.updateFollowUpAction(action.visit_id, action.id, { status: newStatus });
+      await cvrService.updateFollowUpAction(action.visit_id, action.id, {
+        status: newStatus,
+      });
       toast.success(`Action marked as ${newStatus.replace('_', ' ')}`);
       dispatch(fetchCvrActions({}));
       dispatch(fetchCvrStats());
@@ -104,118 +346,88 @@ export default function CVRPage() {
     }
   };
 
-  const handleDeleteVisit = (visit) => {
-    confirmDeleteToast({
-      id: `delete-visit-${visit.id}`,
-      title: 'Delete Customer Visit?',
-      description: `Permanently delete ${visit.visit_code || visit.title} and all its findings and actions.`,
-      onConfirm: async () => {
-        try {
-          await cvrService.deleteVisit(visit.id);
-          toast.success('Customer visit deleted');
-          loadData();
-        } catch (err) {
-          toast.error(err.response?.data?.message || 'Failed to delete visit');
-        }
-      },
-    });
-  };
+  const visibleVisits = useMemo(
+    () => visits.filter((v) => !pendingDeleteIds.includes(v.id)),
+    [visits, pendingDeleteIds]
+  );
+
+  const hasFilters = Boolean(
+    search ||
+      statusFilter ||
+      modeFilter ||
+      hostFilter ||
+      customerFilter ||
+      startDate ||
+      endDate
+  );
 
   const tabs = [
-    { id: 'all', label: 'All Visits' },
-    { id: 'my_visits', label: 'My Visits' },
-    { id: 'upcoming', label: 'Upcoming', count: stats?.upcoming_visits },
-    { id: 'pending_documentation', label: 'Pending Docs' },
-    { id: 'actions', label: 'Follow-up Actions', count: stats?.my_pending_actions },
-    { id: 'calendar', label: 'Calendar' },
-  ];
-
-  const kpiCards = [
     {
-      id: 'total',
-      icon: Users,
-      label: 'Total Visits',
-      value: stats?.total_visits ?? 0,
-      tone: 'slate',
-      onClick: () => {
-        setActiveTab('all');
-        setStatusFilter('');
-        setPage(1);
-      },
+      id: 'all',
+      label: 'All Visits',
+      count: stats?.total_visits ?? 0,
+    },
+    {
+      id: 'my_visits',
+      label: 'My Visits',
+      count: stats?.my_visits ?? (activeTab === 'my_visits' ? pagination?.total : stats?.total_visits ?? 0),
     },
     {
       id: 'upcoming',
-      icon: CalendarIcon,
       label: 'Upcoming',
-      value: stats?.upcoming_visits ?? 0,
-      tone: 'blue',
-      onClick: () => {
-        setActiveTab('upcoming');
-        setStatusFilter('');
-        setPage(1);
-      },
+      count: stats?.upcoming_visits ?? 0,
     },
     {
-      id: 'completed',
-      icon: CheckCircle2,
-      label: 'Completed',
-      value: stats?.completed_visits ?? 0,
-      tone: 'emerald',
-      onClick: () => {
-        setActiveTab('all');
-        setStatusFilter('COMPLETED');
-        setPage(1);
-      },
+      id: 'pending_documentation',
+      label: 'Pending Docs',
+      count:
+        stats?.pending_documentation ??
+        Math.max(
+          0,
+          (stats?.total_visits ?? 0) - (stats?.completed_visits ?? 0) - (stats?.upcoming_visits ?? 0)
+        ),
     },
     {
-      id: 'pending_actions',
-      icon: ListChecks,
-      label: 'My Pending Actions',
-      value: stats?.my_pending_actions ?? 0,
-      tone: 'amber',
-      onClick: () => setActiveTab('actions'),
+      id: 'actions',
+      label: 'Follow-up Actions',
+      count: stats?.my_pending_actions ?? 0,
     },
     {
-      id: 'overdue',
-      icon: AlertTriangle,
-      label: 'Overdue Actions',
-      value: stats?.overdue_actions ?? 0,
-      tone: 'rose',
-      onClick: () => setActiveTab('actions'),
-    },
-    {
-      id: 'findings',
-      icon: Sparkles,
-      label: 'Open Findings',
-      value: stats?.open_findings ?? 0,
-      tone: 'teal',
-      onClick: () => {
-        setActiveTab('all');
-        setStatusFilter('');
-        setPage(1);
-      },
+      id: 'calendar',
+      label: 'Calendar',
+      count: stats?.today_visits ?? 0,
     },
   ];
 
   const isListTab = activeTab !== 'calendar' && activeTab !== 'actions';
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 py-5 space-y-6">
+    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-4 font-sans">
       <PageHeader
+        className="mb-0"
         title="Customer Visit Reports (CVR)"
-        description="Schedule customer meetings, document discussions & outcomes, capture opportunities, and track follow-up actions."
+        description="Track today's meetings, overdue reports, and follow-up actions."
         breadcrumbItems={[{ label: 'Customer Visits (CVR)' }]}
         actions={
-          <div className="flex items-center gap-2.5">
-            <Button type="button" variant="outline" size="sm" onClick={loadData}>
-              <RefreshCw className="w-4 h-4 mr-1.5" />
-              Refresh
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Refresh visits"
+              title="Refresh"
+              onClick={loadData}
+              className="h-9 w-9 rounded-lg text-slate-500 hover:text-slate-900"
+            >
+              <RefreshCw className="w-4 h-4" />
             </Button>
             {canCreate && (
               <Button
                 type="button"
-                className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
-                onClick={() => navigate(`${basePath}/new`)}
+                onClick={() =>
+                  setScheduleState({ open: true, mode: 'create', visit: null })
+                }
+                className="hidden md:inline-flex h-9 bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-sm"
               >
                 <Plus className="w-4 h-4 mr-1.5" />
                 Schedule Visit
@@ -225,74 +437,96 @@ export default function CVRPage() {
         }
       />
 
-      {/* Interactive Bento KPI Strip */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.25 }}
-        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5"
-      >
-        {kpiCards.map((kpi) => (
-          <KpiCard
-            key={kpi.id}
-            icon={kpi.icon}
-            label={kpi.label}
-            value={kpi.value}
-            tone={kpi.tone}
-            onClick={kpi.onClick}
-          />
-        ))}
-      </motion.div>
+      {/* Compact 6-Tile KPI Strip (~56px) */}
+      <CvrKpiStrip
+        stats={stats}
+        activeKpi={activeKpi}
+        onSelectKpi={handleSelectKpi}
+        loading={loading}
+      />
 
-      {/* Segmented Tabs + Layout Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto">
+      {/* Tabs + Today Quick Filter + View Switch */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200">
+        <div
+          role="tablist"
+          aria-label="CVR views"
+          className="flex items-center gap-4 overflow-x-auto -mb-px"
+        >
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={isActive}
                 onClick={() => {
                   setActiveTab(tab.id);
                   setPage(1);
                 }}
                 className={cn(
-                  'inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-xl whitespace-nowrap transition-all',
+                  'inline-flex items-center gap-1.5 py-2.5 text-[13px] font-medium border-b-2 whitespace-nowrap transition-colors',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
                   isActive
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'border-blue-600 text-blue-600'
+                    : 'border-transparent text-slate-500 hover:text-slate-900'
                 )}
               >
-                {tab.label}
-                {tab.count > 0 && (
-                  <span
-                    className={cn(
-                      'px-1.5 py-0.5 text-[11px] font-semibold rounded-full tabular-nums',
-                      isActive
-                        ? 'bg-blue-500/50 text-white'
-                        : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    )}
-                  >
-                    {tab.count}
-                  </span>
-                )}
+                <span>{tab.label}</span>
+                <span
+                  className={cn(
+                    'px-1.5 py-0.5 text-[11px] font-medium rounded-full tabular-nums',
+                    isActive
+                      ? 'bg-blue-50 text-blue-700'
+                      : 'bg-slate-100 text-slate-500'
+                  )}
+                >
+                  {tab.count}
+                </span>
               </button>
             );
           })}
         </div>
 
-        {isListTab && (
-          <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 shadow-sm">
+        <div className="flex items-center gap-2 pb-1.5">
+          {/* Today Quick Filter */}
+          <button
+            type="button"
+            aria-pressed={isTodayActive}
+            onClick={handleToggleToday}
+            className={cn(
+              'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium border transition-colors',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
+              isTodayActive
+                ? 'bg-amber-50 border-amber-300 text-amber-800'
+                : 'bg-white border-slate-200/90 text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            )}
+          >
+            <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+            Today
+            {Number(stats?.today_visits) > 0 && (
+              <span className="text-[11px] font-semibold text-amber-700 tabular-nums">
+                {stats.today_visits}
+              </span>
+            )}
+          </button>
+
+          {/* Persisted View Switcher (Desktop) */}
+          <div
+            role="group"
+            aria-label="Layout view switcher"
+            className="hidden md:inline-flex items-center rounded-lg border border-slate-200/90 bg-white p-0.5"
+          >
             <button
               type="button"
-              onClick={() => setLayoutMode('table')}
+              onClick={() => handleLayoutSwitch('table')}
               aria-label="Table view"
+              aria-pressed={activeTab !== 'calendar' && layoutMode === 'table'}
               className={cn(
-                'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors',
-                layoutMode === 'table'
-                  ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                'inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
+                activeTab !== 'calendar' && layoutMode === 'table'
+                  ? 'bg-slate-100 text-slate-900'
+                  : 'text-slate-500 hover:text-slate-900'
               )}
             >
               <List className="w-3.5 h-3.5" />
@@ -300,148 +534,130 @@ export default function CVRPage() {
             </button>
             <button
               type="button"
-              onClick={() => setLayoutMode('grid')}
-              aria-label="Card grid view"
+              onClick={() => handleLayoutSwitch('grid')}
+              aria-label="Cards view"
+              aria-pressed={activeTab !== 'calendar' && layoutMode === 'grid'}
               className={cn(
-                'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors',
-                layoutMode === 'grid'
-                  ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                'inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
+                activeTab !== 'calendar' && layoutMode === 'grid'
+                  ? 'bg-slate-100 text-slate-900'
+                  : 'text-slate-500 hover:text-slate-900'
               )}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
               Cards
             </button>
+            <button
+              type="button"
+              onClick={() => handleLayoutSwitch('calendar')}
+              aria-label="Calendar view"
+              aria-pressed={activeTab === 'calendar'}
+              className={cn(
+                'inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
+                activeTab === 'calendar'
+                  ? 'bg-slate-100 text-slate-900'
+                  : 'text-slate-500 hover:text-slate-900'
+              )}
+            >
+              <CalendarIcon className="w-3.5 h-3.5" />
+              Calendar
+            </button>
           </div>
-        )}
+        </div>
       </div>
 
-      {/* Filters for List Views */}
+      {/* Compact Filter Bar */}
       {isListTab && (
-        <search>
-          <form
-            onSubmit={handleSearchSubmit}
-            className="flex flex-wrap items-end gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm"
-          >
-            <div className="flex-1 min-w-[240px]">
-              <label htmlFor="cvr-search" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Search visits
-              </label>
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="cvr-search"
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search by title, visit code, customer, contact, or purpose..."
-                  className="w-full pl-10 pr-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-            </div>
-
-            <div className="w-44">
-              <label htmlFor="cvr-status-filter" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Status
-              </label>
-              <select
-                id="cvr-status-filter"
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-              >
-                <option value="">All Statuses</option>
-                <option value="SCHEDULED">Scheduled</option>
-                <option value="IN_PROGRESS">In Progress</option>
-                <option value="COMPLETED">Completed</option>
-                <option value="RESCHEDULED">Rescheduled</option>
-                <option value="CANCELLED">Cancelled</option>
-              </select>
-            </div>
-
-            <div className="w-48">
-              <label htmlFor="cvr-mode-filter" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Meeting Mode
-              </label>
-              <select
-                id="cvr-mode-filter"
-                value={modeFilter}
-                onChange={(e) => {
-                  setModeFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-              >
-                <option value="">All Modes</option>
-                <option value="CUSTOMER_LOCATION">Customer Location</option>
-                <option value="ONLINE">Online</option>
-                <option value="OCS_OFFICE">At OCS Office</option>
-              </select>
-            </div>
-
-            <Button type="submit" size="sm" variant="secondary" className="h-9 px-4 rounded-xl">
-              Apply
-            </Button>
-            {(search || statusFilter || modeFilter) && (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-9 rounded-xl text-slate-500"
-                onClick={() => {
-                  setSearch('');
-                  setStatusFilter('');
-                  setModeFilter('');
-                  setPage(1);
-                }}
-              >
-                <X className="w-3.5 h-3.5 mr-1" />
-                Clear
-              </Button>
-            )}
-          </form>
-        </search>
+        <CvrFilterBar
+          search={search}
+          onSearchChange={(val) => {
+            setSearch(val);
+            setPage(1);
+          }}
+          statusFilter={statusFilter}
+          onStatusChange={(val) => {
+            setStatusFilter(val);
+            setPage(1);
+          }}
+          modeFilter={modeFilter}
+          onModeChange={(val) => {
+            setModeFilter(val);
+            setPage(1);
+          }}
+          hostFilter={hostFilter}
+          onHostChange={(val) => {
+            setHostFilter(val);
+            setPage(1);
+          }}
+          customerFilter={customerFilter}
+          onCustomerChange={(val) => {
+            setCustomerFilter(val);
+            setPage(1);
+          }}
+          startDate={startDate}
+          onStartDateChange={(val) => {
+            setStartDate(val);
+            setPage(1);
+          }}
+          endDate={endDate}
+          onEndDateChange={(val) => {
+            setEndDate(val);
+            setPage(1);
+          }}
+          users={users}
+          customers={customers}
+          onClearAll={handleClearFilters}
+        />
       )}
 
       {/* Main Content */}
       {activeTab === 'calendar' ? (
         <CvrCalendarView
           canCreate={canCreate}
-          onSelectVisit={(id) => navigate(`${basePath}/${id}`)}
-          onScheduleDate={(dateStr) => navigate(`${basePath}/new?date=${dateStr}`)}
+          onSelectVisit={(id) =>
+            setDetailState({ open: true, visitId: id, tab: 'overview' })
+          }
+          onScheduleDate={(dateStr) =>
+            setScheduleState({
+              open: true,
+              mode: 'create',
+              visit: { visit_date: dateStr },
+            })
+          }
         />
       ) : activeTab === 'actions' ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <div className="bg-white rounded-[12px] border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+            <h2 className="text-[16px] font-semibold text-slate-900">
               Follow-up Actions ({actions.length})
             </h2>
           </div>
           {actionsLoading ? (
-            <div className="p-10 text-center text-sm text-slate-500">Loading follow-up actions...</div>
+            <CvrListSkeleton layoutMode="table" />
           ) : actions.length === 0 ? (
             <div className="p-12 text-center space-y-2">
-              <ListChecks className="w-10 h-10 text-slate-300 dark:text-slate-700 mx-auto" />
-              <div className="text-sm font-medium text-slate-700 dark:text-slate-300">No follow-up actions found</div>
-              <p className="text-xs text-slate-500">Follow-up actions assigned from customer visits will appear here.</p>
+              <ListChecks className="w-10 h-10 text-slate-300 mx-auto" />
+              <div className="text-sm font-medium text-slate-700">
+                No follow-up actions found
+              </div>
+              <p className="text-xs text-slate-500">
+                Follow-up actions assigned from customer visits will appear here.
+              </p>
             </div>
           ) : (
-            <div tabIndex={0} role="region" aria-label="Follow-up actions table" className="overflow-x-auto">
+            <div className="overflow-x-auto">
               <table className="w-full text-sm text-left border-collapse">
-                <thead className="bg-slate-50/90 dark:bg-slate-950/70 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200">
                   <tr>
-                    <th className="px-5 py-3.5 font-semibold">Action</th>
-                    <th className="px-5 py-3.5 font-semibold">Customer & Visit</th>
-                    <th className="px-5 py-3.5 font-semibold">Assignee</th>
-                    <th className="px-5 py-3.5 font-semibold">Priority</th>
-                    <th className="px-5 py-3.5 font-semibold">Due Date</th>
-                    <th className="px-5 py-3.5 font-semibold">Status</th>
+                    <th className="px-4 py-3 font-semibold">Action</th>
+                    <th className="px-4 py-3 font-semibold">Customer & Visit</th>
+                    <th className="px-4 py-3 font-semibold">Assignee</th>
+                    <th className="px-4 py-3 font-semibold">Priority</th>
+                    <th className="px-4 py-3 font-semibold">Due Date</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-slate-100">
                   {actions.map((act) => {
                     const overdue = isActionOverdue(act);
                     const assigneeName = act.assigned_to_name || act.assigned_to;
@@ -449,64 +665,81 @@ export default function CVRPage() {
                       <tr
                         key={act.id}
                         className={cn(
-                          'transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40',
-                          overdue && 'bg-rose-50/40 dark:bg-rose-950/15'
+                          'hover:bg-slate-50/80 transition-colors',
+                          overdue && 'bg-rose-50/40'
                         )}
                       >
-                        <td className="px-5 py-3.5">
-                          <div className="font-medium text-slate-900 dark:text-slate-100">{act.title}</div>
-                          {act.description && (
-                            <div className="text-xs text-slate-500 line-clamp-1 mt-0.5">{act.description}</div>
-                          )}
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-slate-900">
+                            {act.title}
+                          </div>
                           {act.task_id && (
                             <button
                               type="button"
-                              onClick={() => navigate(`/${username}/dashboard/tasks/${act.task_id}`)}
-                              className="mt-1 inline-flex items-center gap-0.5 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                              onClick={() =>
+                                navigate(
+                                  `/${username}/dashboard/tasks/${act.task_id}`
+                                )
+                              }
+                              className="mt-0.5 inline-flex items-center gap-0.5 text-[11px] font-medium text-blue-600 hover:underline"
                             >
                               Task #{act.task_id}
                               <ArrowUpRight className="w-3 h-3" />
                             </button>
                           )}
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td className="px-4 py-3">
                           <button
                             type="button"
-                            onClick={() => navigate(`${basePath}/${act.visit_id}`)}
-                            className="text-left text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                            onClick={() =>
+                              setDetailState({
+                                open: true,
+                                visitId: act.visit_id,
+                                tab: 'actions',
+                              })
+                            }
+                            className="text-left text-blue-600 hover:underline font-medium"
                           >
                             {act.customer_name}
                           </button>
                           <div className="text-xs text-slate-500">
-                            <span className="font-mono text-[11px]">{act.visit_code}</span> · {act.visit_title}
+                            {act.visit_code} · {act.visit_title}
                           </div>
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td className="px-4 py-3">
                           <div className="inline-flex items-center gap-2">
-                            <span className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-center">
+                            <span className="w-6 h-6 rounded-full bg-slate-100 text-[10px] font-semibold text-slate-700 flex items-center justify-center">
                               {getInitials(assigneeName)}
                             </span>
-                            <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">
+                            <span className="text-slate-700 text-xs font-medium">
                               {assigneeName}
                             </span>
                           </div>
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td className="px-4 py-3">
                           <PriorityBadge priority={act.priority} />
                         </td>
-                        <td className="px-5 py-3.5 whitespace-nowrap">
-                          <span className={overdue ? 'text-rose-600 dark:text-rose-400 font-semibold text-xs' : 'text-slate-600 dark:text-slate-300 text-xs'}>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span
+                            className={
+                              overdue
+                                ? 'text-rose-600 font-semibold text-xs'
+                                : 'text-slate-600 text-xs'
+                            }
+                          >
                             {formatVisitDate(act.due_date)}
                             {overdue && ' · Overdue'}
                           </span>
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td className="px-4 py-3">
                           <select
                             aria-label={`Status for ${act.title}`}
                             value={act.status}
-                            onChange={(e) => handleActionStatusChange(act, e.target.value)}
+                            onChange={(e) =>
+                              handleActionStatusChange(act, e.target.value)
+                            }
                             className={cn(
-                              'px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700',
+                              'px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200',
                               ACTION_STATUS_META[act.status]?.cls || ''
                             )}
                           >
@@ -524,308 +757,102 @@ export default function CVRPage() {
             </div>
           )}
         </div>
+      ) : error ? (
+        <CvrErrorState message={error} onRetry={loadData} />
       ) : loading ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-12 text-center text-sm text-slate-500">
-          Loading customer visits...
-        </div>
-      ) : visits.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-14 text-center space-y-3.5 shadow-sm">
-          <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto">
-            <FileText className="w-6 h-6" />
-          </div>
-          <div className="text-base font-semibold text-slate-900 dark:text-slate-100">No customer visits found</div>
-          <p className="text-sm text-slate-500 max-w-md mx-auto">
-            Schedule your first customer visit to document agendas, meeting outcomes, opportunities, and follow-up actions.
-          </p>
-          {canCreate && (
-            <Button
-              type="button"
-              className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
-              onClick={() => navigate(`${basePath}/new`)}
-            >
-              <Plus className="w-4 h-4 mr-1.5" />
-              Schedule Visit
-            </Button>
-          )}
-        </div>
-      ) : layoutMode === 'grid' ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {visits.map((visit) => (
-              <div
-                key={visit.id}
-                onClick={() => navigate(`${basePath}/${visit.id}`)}
-                className="group bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-sm hover:shadow-md hover:border-blue-300 dark:hover:border-blue-800 transition-all cursor-pointer flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                      {visit.visit_code}
-                    </span>
-                    <VisitStatusBadge status={visit.status} />
-                  </div>
-
-                  <div>
-                    <h3 className="font-semibold text-base text-slate-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors line-clamp-1">
-                      {visit.title}
-                    </h3>
-                    <div className="text-xs text-slate-500 mt-0.5">{visit.meeting_type}</div>
-                  </div>
-
-                  <div className="flex items-center gap-2.5 pt-1">
-                    <div className="w-8 h-8 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-bold flex items-center justify-center shrink-0">
-                      {getInitials(visit.customer_name)}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
-                        {visit.customer_name}
-                      </div>
-                      {visit.contact_name && (
-                        <div className="text-xs text-slate-500 truncate">{visit.contact_name}</div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
-                    <span className="inline-flex items-center gap-1.5 font-medium">
-                      <CalendarIcon className="w-3.5 h-3.5 text-slate-400" />
-                      {formatVisitDate(visit.visit_date)}
-                      {visit.start_time ? ` · ${formatTime(visit.start_time)}` : ''}
-                    </span>
-                    <MeetingModeBadge mode={visit.meeting_mode} />
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-xs">
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 tabular-nums">
-                        {visit.pending_actions || 0}/{visit.total_actions || 0} actions
-                      </span>
-                      {Number(visit.overdue_actions) > 0 && (
-                        <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 font-medium tabular-nums">
-                          {visit.overdue_actions} overdue
-                        </span>
-                      )}
-                      {Number(visit.findings_count) > 0 && (
-                        <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300 tabular-nums">
-                          {visit.findings_count} findings
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      {canUpdate && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigate(`${basePath}/${visit.id}/edit`);
-                          }}
-                          title="Edit Visit"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </Button>
-                      )}
-                      {canDelete && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7 text-rose-500 hover:text-rose-600"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteVisit(visit);
-                          }}
-                          title="Delete Visit"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {pagination?.totalPages > 1 && (
-            <Pagination currentPage={page} totalPages={pagination.totalPages} onPageChange={setPage} />
-          )}
-        </div>
+        <CvrListSkeleton layoutMode={layoutMode} />
+      ) : visibleVisits.length === 0 ? (
+        <CvrEmptyState
+          hasFilters={hasFilters}
+          onClearFilters={handleClearFilters}
+          canCreate={canCreate}
+          onSchedule={() =>
+            setScheduleState({ open: true, mode: 'create', visit: null })
+          }
+        />
       ) : (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div tabIndex={0} role="region" aria-label="Customer visits list" className="overflow-x-auto">
-            <table className="w-full text-sm text-left border-collapse">
-              <thead className="bg-slate-50/90 dark:bg-slate-950/70 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="px-5 py-3.5 font-semibold">Visit</th>
-                  <th className="px-5 py-3.5 font-semibold">Customer & Contact</th>
-                  <th className="px-5 py-3.5 font-semibold">Date & Time</th>
-                  <th className="px-5 py-3.5 font-semibold">Mode</th>
-                  <th className="px-5 py-3.5 font-semibold">Status</th>
-                  <th className="px-5 py-3.5 font-semibold">Actions / Findings</th>
-                  <th className="px-5 py-3.5 font-semibold text-right">Manage</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {visits.map((visit) => (
-                  <tr
-                    key={visit.id}
-                    className="group hover:bg-blue-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
-                    onClick={() => navigate(`${basePath}/${visit.id}`)}
-                  >
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                          {visit.visit_code}
-                        </span>
-                        <span className="font-semibold text-slate-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                          {visit.title}
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-500 mt-0.5">
-                        {visit.meeting_type} · Host: {visit.created_by_name || visit.created_by}
-                      </div>
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-2.5">
-                        <span className="w-7 h-7 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[11px] font-bold flex items-center justify-center shrink-0">
-                          {getInitials(visit.customer_name)}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="font-medium text-slate-800 dark:text-slate-200 truncate">
-                            {visit.customer_name}
-                          </div>
-                          {visit.contact_name && (
-                            <div className="text-xs text-slate-500 truncate">{visit.contact_name}</div>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3.5 whitespace-nowrap">
-                      <div className="font-medium text-slate-800 dark:text-slate-200">
-                        {formatVisitDate(visit.visit_date)}
-                      </div>
-                      {visit.start_time && (
-                        <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                          <Clock className="w-3 h-3" />
-                          {formatTime(visit.start_time)}
-                          {visit.end_time ? ` - ${formatTime(visit.end_time)}` : ''}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-5 py-3.5 whitespace-nowrap">
-                      <MeetingModeBadge mode={visit.meeting_mode} />
-                    </td>
-                    <td className="px-5 py-3.5 whitespace-nowrap">
-                      <VisitStatusBadge status={visit.status} />
-                    </td>
-                    <td className="px-5 py-3.5 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5 text-xs tabular-nums">
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                          {visit.pending_actions || 0}/{visit.total_actions || 0} actions
-                        </span>
-                        {Number(visit.overdue_actions) > 0 && (
-                          <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 font-medium">
-                            {visit.overdue_actions} overdue
-                          </span>
-                        )}
-                        {Number(visit.findings_count) > 0 && (
-                          <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300">
-                            {visit.findings_count} findings
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td
-                      className="px-5 py-3.5 text-right whitespace-nowrap"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div className="inline-flex items-center gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => navigate(`${basePath}/${visit.id}`)}
-                          title="View Visit"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </Button>
-                        {canUpdate && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => navigate(`${basePath}/${visit.id}/edit`)}
-                            title="Edit Visit"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </Button>
-                        )}
-                        {canDelete && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleDeleteVisit(visit)}
-                            title="Delete Visit"
-                          >
-                            <Trash2 className="w-4 h-4 text-rose-500" />
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {pagination?.totalPages > 1 && (
-            <div className="p-3.5 border-t border-slate-200 dark:border-slate-800">
-              <Pagination
-                currentPage={page}
-                totalPages={pagination.totalPages}
-                onPageChange={setPage}
-              />
-            </div>
-          )}
-        </div>
+        <CvrVisitList
+          visits={visibleVisits}
+          layoutMode={layoutMode}
+          page={page}
+          pagination={pagination}
+          onPageChange={setPage}
+          canUpdate={canUpdate}
+          canDelete={canDelete}
+          onOpenDetail={(visit, tab = 'overview') =>
+            setDetailState({ open: true, visitId: visit.id, tab })
+          }
+          onStartVisit={handleStartVisit}
+          onEditVisit={(visit) =>
+            setScheduleState({ open: true, mode: 'edit', visit })
+          }
+          onDuplicateVisit={(visit) =>
+            setScheduleState({ open: true, mode: 'duplicate', visit })
+          }
+          onCancelVisit={handleCancelVisit}
+          onDeleteVisit={handleDeleteVisitWithUndo}
+          onBulkComplete={handleBulkComplete}
+          onBulkCancel={handleBulkCancel}
+        />
       )}
+
+      {/* Mobile Floating Action Button */}
+      {canCreate && (
+        <Button
+          type="button"
+          aria-label="Schedule Visit"
+          onClick={() =>
+            setScheduleState({ open: true, mode: 'create', visit: null })
+          }
+          className="md:hidden fixed bottom-5 right-5 z-40 h-14 w-14 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-lg p-0"
+        >
+          <Plus className="w-6 h-6" />
+        </Button>
+      )}
+
+      {/* Right-Side Detail Drawer */}
+      <CvrDetailDrawer
+        visitId={detailState.visitId}
+        initialTab={detailState.tab}
+        open={detailState.open}
+        onOpenChange={(open) =>
+          setDetailState((prev) => ({ ...prev, open }))
+        }
+        users={users}
+        canUpdate={canUpdate}
+        canDocument={canDocument}
+        canAssignActions={canAssignActions}
+        canPromoteOpp={canPromoteOpp}
+        onOpenFullPage={(id) => navigate(`${basePath}/${id}`)}
+        onEditVisit={(visit) => {
+          setDetailState((prev) => ({ ...prev, open: false }));
+          setScheduleState({ open: true, mode: 'edit', visit });
+        }}
+        onVisitUpdated={loadData}
+      />
+
+      {/* Schedule / Edit / Duplicate Slide-Over */}
+      <CvrScheduleDrawer
+        open={scheduleState.open}
+        onOpenChange={(open) =>
+          setScheduleState((prev) => ({ ...prev, open }))
+        }
+        initialVisit={scheduleState.visit}
+        mode={scheduleState.mode}
+        users={users}
+        customers={customers}
+        existingVisits={visibleVisits}
+        onOpenFullPage={() => {
+          if (scheduleState.mode === 'edit' && scheduleState.visit?.id) {
+            navigate(`${basePath}/${scheduleState.visit.id}/edit`);
+          } else if (scheduleState.visit?.visit_date) {
+            navigate(`${basePath}/new?date=${scheduleState.visit.visit_date}`);
+          } else {
+            navigate(`${basePath}/new`);
+          }
+        }}
+        onSaved={loadData}
+      />
     </div>
-  );
-}
-
-// eslint-disable-next-line react/prop-types
-function KpiCard({ icon: Icon, label, value, tone = 'slate', onClick }) {
-  const toneCls = {
-    slate: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-    blue: 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400',
-    emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400',
-    amber: 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400',
-    rose: 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400',
-    teal: 'bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400',
-  }[tone];
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="text-left bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4 shadow-sm hover:shadow-md hover:border-blue-300 dark:hover:border-blue-800 transition-all flex items-center gap-3.5"
-    >
-      <div className={`p-2.5 rounded-xl shrink-0 ${toneCls}`}>
-        <Icon className="w-4 h-4" aria-hidden="true" />
-      </div>
-      <div className="min-w-0">
-        <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 leading-none tabular-nums">
-          {value}
-        </div>
-        <div className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 truncate">{label}</div>
-      </div>
-    </button>
   );
 }

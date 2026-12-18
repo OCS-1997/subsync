@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useNavigate } from 'react-router-dom';
-import { Calendar, CheckSquare, Clock, AlertTriangle, User, MessageSquare, Paperclip, Edit2, Flame } from 'lucide-react';
+import { Calendar, CheckSquare, Clock, AlertTriangle, User, MessageSquare, Paperclip, Edit2, Flame, ArrowUpRight } from 'lucide-react';
 import { format, isBefore, isToday, parseISO } from 'date-fns';
 
 const priorityColors = {
@@ -67,6 +67,20 @@ export default function TaskCard({ task, onEdit, viewMode = 'grid' }) {
                 <span className="px-2 py-0.2 text-[10px] font-medium rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shrink-0">
                   {task.category}
                 </span>
+              )}
+              {task.cvr_visit_id && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate(`/dashboard/cvr/${task.cvr_visit_id}`);
+                  }}
+                  title={task.cvr_visit_title ? `Open CVR: ${task.cvr_visit_title}` : 'Open Customer Visit Report'}
+                  className="inline-flex items-center gap-0.5 px-2 py-0.5 text-[10px] font-semibold rounded bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 shrink-0 transition-colors"
+                >
+                  {task.cvr_visit_code || 'View CVR'}
+                  <ArrowUpRight className="w-3 h-3" />
+                </button>
               )}
             </div>
             {task.description && (
@@ -177,6 +191,20 @@ export default function TaskCard({ task, onEdit, viewMode = 'grid' }) {
               <span className="px-2 py-0.5 text-[11px] font-medium rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 truncate max-w-[110px]">
                 {task.category}
               </span>
+            )}
+            {task.cvr_visit_id && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate(`/dashboard/cvr/${task.cvr_visit_id}`);
+                }}
+                title={task.cvr_visit_title ? `Open CVR: ${task.cvr_visit_title}` : 'Open Customer Visit Report'}
+                className="inline-flex items-center gap-0.5 px-2 py-0.5 text-[11px] font-semibold rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 shrink-0 transition-colors"
+              >
+                {task.cvr_visit_code || 'View CVR'}
+                <ArrowUpRight className="w-3 h-3" />
+              </button>
             )}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">

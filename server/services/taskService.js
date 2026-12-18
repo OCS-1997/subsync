@@ -303,7 +303,10 @@ export async function getTasks(actor, filters = {}) {
             (SELECT COUNT(*) FROM task_checklists tc WHERE tc.task_id = t.id) AS checklist_total,
             (SELECT COUNT(*) FROM task_checklists tc WHERE tc.task_id = t.id AND tc.completed = 1) AS checklist_completed,
             (SELECT COUNT(*) FROM task_comments tcomm WHERE tcomm.task_id = t.id) AS comment_count,
-            (SELECT COUNT(*) FROM task_attachments tatt WHERE tatt.task_id = t.id) AS attachment_count
+            (SELECT COUNT(*) FROM task_attachments tatt WHERE tatt.task_id = t.id) AS attachment_count,
+            (SELECT cfa.visit_id FROM cvr_follow_up_actions cfa WHERE cfa.task_id = t.id LIMIT 1) AS cvr_visit_id,
+            (SELECT cv.visit_code FROM cvr_follow_up_actions cfa JOIN customer_visits cv ON cfa.visit_id = cv.id WHERE cfa.task_id = t.id LIMIT 1) AS cvr_visit_code,
+            (SELECT cv.title FROM cvr_follow_up_actions cfa JOIN customer_visits cv ON cfa.visit_id = cv.id WHERE cfa.task_id = t.id LIMIT 1) AS cvr_visit_title
          FROM tasks t
          LEFT JOIN users u_assignee ON t.assigned_to = u_assignee.username
          LEFT JOIN users u_creator ON t.created_by = u_creator.username
@@ -421,7 +424,10 @@ export async function getTaskById(actor, taskId) {
             u_assignee.name AS assignee_name,
             u_assignee.email AS assignee_email,
             u_creator.name AS creator_name,
-            u_creator.email AS creator_email
+            u_creator.email AS creator_email,
+            (SELECT cfa.visit_id FROM cvr_follow_up_actions cfa WHERE cfa.task_id = t.id LIMIT 1) AS cvr_visit_id,
+            (SELECT cv.visit_code FROM cvr_follow_up_actions cfa JOIN customer_visits cv ON cfa.visit_id = cv.id WHERE cfa.task_id = t.id LIMIT 1) AS cvr_visit_code,
+            (SELECT cv.title FROM cvr_follow_up_actions cfa JOIN customer_visits cv ON cfa.visit_id = cv.id WHERE cfa.task_id = t.id LIMIT 1) AS cvr_visit_title
          FROM tasks t
          LEFT JOIN users u_assignee ON t.assigned_to = u_assignee.username
          LEFT JOIN users u_creator ON t.created_by = u_creator.username
