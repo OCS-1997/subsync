@@ -29,6 +29,8 @@ import SplashScreen from "../components/SplashScreen";
 import Hamster from "@/components/animations/Hamster.jsx";
 import { isPWA, getRememberMe } from "../../../utils/storage";
 import { useTheme } from "@/context/ThemeContext";
+import "../themes/christmasTheme.css";
+import { initChristmasTheme } from "../themes/christmasTheme";
 
 function LoginPage() {
   const [username, setUsername] = useState('');
@@ -86,6 +88,11 @@ function LoginPage() {
 
   // Avoid "Login successful" toast on initial load when already authenticated
   const isInitialMount = useRef(true);
+  const loginRootRef = useRef(null);
+
+  useEffect(() => {
+    return initChristmasTheme(loginRootRef.current);
+  }, []);
   
 
   useEffect(() => {
@@ -126,7 +133,7 @@ function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 transition-colors duration-300 overflow-hidden font-sans">
+    <div ref={loginRootRef} className="min-h-screen flex bg-slate-50 dark:bg-slate-950 transition-colors duration-300 overflow-hidden font-sans">
       {/* Fullscreen Centered Hamster Loading during authentication */}
       {isLoading   && (
         <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 pointer-events-auto">
