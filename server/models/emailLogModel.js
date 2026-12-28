@@ -11,6 +11,7 @@ export async function createEmailLog({
     user_id = null,
     recipient_email,
     subject = null,
+    body_html = null,
     template_key = null,
     source = "system",
     status = "sent",
@@ -28,9 +29,9 @@ export async function createEmailLog({
             `
             INSERT INTO email_logs (
                 subscription_id, customer_id, user_id, recipient_email,
-                subject, template_key, source, status, provider_id, error, sent_at
+                subject, body_html, template_key, source, status, provider_id, error, sent_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `,
             [
                 subscription_id || null,
@@ -38,6 +39,7 @@ export async function createEmailLog({
                 user_id || null,
                 recipientStr,
                 subject ? String(subject).slice(0, 500) : null,
+                body_html || null,
                 template_key ? String(template_key).slice(0, 100) : null,
                 source ? String(source).slice(0, 64) : "system",
                 status || "sent",
@@ -164,6 +166,7 @@ export async function getEmailLogs({
                 el.user_id,
                 el.recipient_email,
                 el.subject,
+                (el.body_html IS NOT NULL AND el.body_html != '') AS has_body,
                 el.template_key,
                 el.source,
                 el.status,

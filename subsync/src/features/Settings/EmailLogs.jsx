@@ -11,6 +11,11 @@ import { PERMISSIONS } from "@/constants/permissions.js";
 import Hamster from "@/components/animations/Hamster.jsx";
 import Pagination from "@/components/layouts/Pagination.jsx";
 import { cn } from "@/lib/utils";
+import EmailLogDetailModal, {
+  EmailStatusBadge,
+  getEmailSourceLabel,
+  formatEmailDate,
+} from "./components/EmailLogDetailModal.jsx";
 import {
   Loader2,
   Mail,
@@ -18,8 +23,6 @@ import {
   X,
   CheckCircle2,
   XCircle,
-  Clock,
-  AlertCircle,
   Info,
   RefreshCw,
   Eye,
@@ -27,11 +30,10 @@ import {
   Calendar as CalendarIcon,
   Filter,
   User,
-  Globe,
   Send,
   ShieldAlert,
   ArrowUpRight,
-  Hash,
+  RotateCw,
 } from "lucide-react";
 import {
   Select,
@@ -45,21 +47,6 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@/components/ui/hover-card.jsx";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog.jsx";
-
-const SOURCE_LABELS = {
-  scheduled_reminder: "Scheduled Reminder",
-  manual_reminder: "Manual Reminder",
-  reminder: "Reminder",
-  renewal_confirmation: "Renewal Confirmation",
-  bulk_communication: "Bulk Communication",
-  system: "System",
-};
 
 const DATE_PRESETS = [
   { key: "today", label: "Today" },
@@ -143,6 +130,7 @@ const EmailLogs = () => {
   const [subscriptionDetails, setSubscriptionDetails] = useState({});
   const [loadingSubId, setLoadingSubId] = useState(null);
   const [selectedLog, setSelectedLog] = useState(null);
+  const [resendingId, setResendingId] = useState(null);
 
   const { hasPermission } = usePermissions();
   const navigate = useNavigate();
@@ -361,33 +349,26 @@ const EmailLogs = () => {
     );
   };
 
-  const getSourceLabel = (source) => {
-    if (!source) return "System";
-    return (
-      SOURCE_LABELS[source] ||
-      source
-        .split("_")
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(" ")
-    );
+  const handleQuickResend = async (e, log) => {
+    e.stopPropagation();
+    try {
+      setResendingId(log.id);
+      const res = await api.post(`/email-logs/${log.id}/resend`);
+      toast.success(res.data?.message || "Email resent successfully");
+      fetchLogs();
+    } catch (err) {
+      toast.error(
+        err.response?.data?.error || err.message || "Failed to resend email"
+      );
+    } finally {
+      setResendingId(null);
+    }
   };
 
   const getTemplateLabel = (templateKey) => {
     if (!templateKey) return null;
     const found = templates.find((t) => t.template_key === templateKey);
     return found ? found.name : templateKey;
-  };
-
-  const formatDate = (dateString) => {
-    if (!dateString) return "N/A";
-    return new Date(dateString).toLocaleString("en-IN", {
-      timeZone: "Asia/Kolkata",
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
   };
 
   const hasActiveFilters =
@@ -579,6 +560,9 @@ const EmailLogs = () => {
                   <SelectItem value="manual_reminder">
                     Manual Reminder
                   </SelectItem>
+                  <SelectItem value="manual_resend">
+                    Manual Resend
+                  </SelectItem>
                   <SelectItem value="renewal_confirmation">
                     Renewal Confirmation
                   </SelectItem>
@@ -767,7 +751,7 @@ const EmailLogs = () => {
                         className="hover:bg-slate-50/70 dark:hover:bg-slate-900/40 cursor-pointer transition-colors group"
                       >
                         <td className="px-6 py-4 whitespace-nowrap text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
-                          {formatDate(log.sent_at)}
+                          {formatEmailDate(log.sent_at)}
                         </td>
                         <td className="px-6 py-4 max-w-[280px]">
                           <p
@@ -809,7 +793,7 @@ const EmailLogs = () => {
                         </td>
                         <td className="px-6 py-4">
                           <span className="text-xs font-bold text-foreground block">
-                            {getSourceLabel(log.source)}
+                            {getEmailSourceLabel(log.source)}
                           </span>
                           {log.template_key && (
                             <span className="text-[11px] text-muted-foreground truncate max-w-[160px] block">
@@ -828,21 +812,40 @@ const EmailLogs = () => {
                           </div>
                         </td>
                         <td className="px-6 py-4">
-                          <StatusBadge status={log.status} />
+                          <EmailStatusBadge status={log.status} />
                         </td>
                         <td className="px-6 py-4 text-right">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-9 w-9 rounded-xl opacity-70 group-hover:opacity-100 group-hover:bg-blue-500/10 group-hover:text-blue-600"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedLog(log);
-                            }}
-                            title="View details"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </Button>
+                          <div className="inline-flex items-center gap-1 justify-end">
+                            {(log.status === "failed" || log.status === "blocked") &&
+                              (log.has_body || (log.subscription_id && log.template_key)) && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  disabled={resendingId === log.id}
+                                  className="h-9 w-9 rounded-xl text-blue-600 hover:bg-blue-500/10"
+                                  onClick={(e) => handleQuickResend(e, log)}
+                                  title="Resend email"
+                                >
+                                  {resendingId === log.id ? (
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                  ) : (
+                                    <RotateCw className="w-4 h-4" />
+                                  )}
+                                </Button>
+                              )}
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-9 w-9 rounded-xl opacity-70 group-hover:opacity-100 group-hover:bg-blue-500/10 group-hover:text-blue-600"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedLog(log);
+                              }}
+                              title="View details"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -859,9 +862,9 @@ const EmailLogs = () => {
                     className="p-4 space-y-3 hover:bg-slate-50/60 dark:hover:bg-slate-900/40 active:bg-slate-100/60 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <StatusBadge status={log.status} />
+                      <EmailStatusBadge status={log.status} />
                       <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
-                        {formatDate(log.sent_at)}
+                        {formatEmailDate(log.sent_at)}
                       </span>
                     </div>
 
@@ -876,7 +879,7 @@ const EmailLogs = () => {
 
                     <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
                       <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-semibold text-slate-600 dark:text-slate-300">
-                        {getSourceLabel(log.source)}
+                        {getEmailSourceLabel(log.source)}
                       </span>
 
                       {log.customer_id && (
@@ -927,171 +930,15 @@ const EmailLogs = () => {
         </CardContent>
       </Card>
 
-      {/* Detail View Modal */}
-      <Dialog
-        open={Boolean(selectedLog)}
-        onOpenChange={(open) => !open && setSelectedLog(null)}
-      >
-        <DialogContent className="max-w-2xl rounded-[2rem] sm:rounded-[2.5rem] border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-950 p-0 overflow-hidden">
-          <DialogHeader className="p-6 sm:p-8 bg-slate-50/60 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center justify-between gap-4 pr-6">
-              <div className="flex items-center gap-3.5">
-                <div className="h-11 w-11 bg-blue-500/10 rounded-2xl flex items-center justify-center shrink-0">
-                  <Mail className="text-blue-500" size={22} />
-                </div>
-                <div>
-                  <DialogTitle className="text-xl sm:text-2xl font-black uppercase tracking-tight">
-                    Email Details
-                  </DialogTitle>
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-0.5">
-                    LOG ID #{selectedLog?.id}
-                  </p>
-                </div>
-              </div>
-              {selectedLog && <StatusBadge status={selectedLog.status} />}
-            </div>
-          </DialogHeader>
-
-          {selectedLog && (
-            <div className="p-6 sm:p-8 space-y-5 max-h-[68vh] overflow-y-auto custom-scrollbar">
-              <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 space-y-3">
-                <div>
-                  <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">
-                    Recipient(s)
-                  </p>
-                  <p className="text-sm font-bold break-all">
-                    {selectedLog.recipient_email || "N/A"}
-                  </p>
-                </div>
-                <div className="border-t border-slate-200/60 dark:border-slate-800 pt-3">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">
-                    Subject Line
-                  </p>
-                  <p className="text-sm font-semibold">
-                    {selectedLog.subject || "—"}
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2 mb-2">
-                    <CalendarIcon className="h-3.5 w-3.5 text-slate-400" />
-                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                      Sent At
-                    </span>
-                  </div>
-                  <p className="text-sm font-bold tabular-nums">
-                    {formatDate(selectedLog.sent_at)}
-                  </p>
-                </div>
-
-                <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2 mb-2">
-                    <User className="h-3.5 w-3.5 text-slate-400" />
-                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                      Customer
-                    </span>
-                  </div>
-                  {selectedLog.customer_id ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedLog(null);
-                        navigate(
-                          `/${username}/dashboard/customers/${selectedLog.customer_id}`
-                        );
-                      }}
-                      className="text-sm font-bold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
-                    >
-                      {selectedLog.customer_name || selectedLog.customer_id}
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </button>
-                  ) : (
-                    <p className="text-sm font-bold text-muted-foreground">
-                      {selectedLog.customer_name || "—"}
-                    </p>
-                  )}
-                </div>
-
-                <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Send className="h-3.5 w-3.5 text-slate-400" />
-                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                      Type & Template
-                    </span>
-                  </div>
-                  <p className="text-sm font-bold">
-                    {getSourceLabel(selectedLog.source)}
-                  </p>
-                  {selectedLog.template_key && (
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {getTemplateLabel(selectedLog.template_key)}
-                    </p>
-                  )}
-                </div>
-
-                <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Globe className="h-3.5 w-3.5 text-slate-400" />
-                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                      Subscription
-                    </span>
-                  </div>
-                  {selectedLog.subscription_id ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedLog(null);
-                        navigate(
-                          `/${username}/dashboard/subscriptions/${selectedLog.subscription_id}`
-                        );
-                      }}
-                      className="text-sm font-mono font-bold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
-                    >
-                      {selectedLog.subscription_id}
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </button>
-                  ) : (
-                    <p className="text-sm font-bold text-muted-foreground">—</p>
-                  )}
-                  {selectedLog.domain_name && (
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {selectedLog.domain_name}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800">
-                <div className="flex items-center gap-2 mb-1.5">
-                  <Hash className="h-3.5 w-3.5 text-slate-400" />
-                  <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                    Message ID
-                  </span>
-                </div>
-                <p className="font-mono text-xs break-all text-slate-600 dark:text-slate-300">
-                  {selectedLog.provider_id || "N/A"}
-                </p>
-              </div>
-
-              {selectedLog.error && (
-                <div className="p-5 rounded-2xl bg-rose-500/10 border border-rose-500/20">
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <XCircle className="h-4 w-4 text-rose-500" />
-                    <span className="text-[10px] font-black uppercase tracking-widest text-rose-600 dark:text-rose-400">
-                      Error Message
-                    </span>
-                  </div>
-                  <p className="text-xs font-mono text-rose-700 dark:text-rose-300 break-words leading-relaxed">
-                    {selectedLog.error}
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {/* Detail View & Preview Modal */}
+      <EmailLogDetailModal
+        logId={selectedLog?.id}
+        initialLog={selectedLog}
+        templates={templates}
+        isOpen={Boolean(selectedLog)}
+        onClose={() => setSelectedLog(null)}
+        onResent={fetchLogs}
+      />
     </div>
   );
 };

@@ -20,6 +20,7 @@ import { fetchCustomerById, clearCustomerState } from "@/features/Customers/cust
 import api from "@/lib/axiosInstance.js";
 import BentoGrid from "@/features/Dashboard/components/BentoGrid";
 import BentoCard from "@/features/Dashboard/components/BentoCard";
+import EntityEmailHistory from "@/features/Settings/components/EntityEmailHistory.jsx";
 
 function CustomerDetails() {
   const { id } = useParams();
@@ -529,6 +530,10 @@ function CustomerDetails() {
             )}
         </div>
       </motion.div>
+
+      <div className="mt-8">
+        <EntityEmailHistory customerId={id} title="Customer Email History" />
+      </div>
     </div>
   );
 }

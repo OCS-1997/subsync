@@ -12,6 +12,7 @@ async function migrateEmailLogs() {
             user_id BIGINT NULL,
             recipient_email TEXT NOT NULL,
             subject VARCHAR(500) NULL,
+            body_html MEDIUMTEXT NULL,
             template_key VARCHAR(100) NULL,
             source VARCHAR(64) NOT NULL DEFAULT 'system',
             status ENUM('sent', 'failed', 'blocked', 'queued', 'skipped') NOT NULL DEFAULT 'sent',
@@ -27,6 +28,11 @@ async function migrateEmailLogs() {
             INDEX idx_email_logs_sent_at (sent_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
+
+    const [colRows] = await appDB.query(`SHOW COLUMNS FROM email_logs LIKE 'body_html'`);
+    if (colRows.length === 0) {
+        await appDB.query(`ALTER TABLE email_logs ADD COLUMN body_html MEDIUMTEXT NULL AFTER subject`);
+    }
     console.log("1/3: email_logs table ready.");
 
     // 2. Backfill from notification_logs (sent/failed/skipped)

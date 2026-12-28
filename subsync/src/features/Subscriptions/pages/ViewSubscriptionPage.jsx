@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
-import { ArrowLeft, Edit, Trash2, RefreshCw, Link2, MessageCircle, Banknote, History, FileText } from "lucide-react";
+import { ArrowLeft, Edit, Trash2, RefreshCw, Link2, MessageCircle, Banknote, History, FileText, Mail } from "lucide-react";
 import { toast } from '@/utils/toast';
 
 import api from "@/lib/axiosInstance.js";
@@ -13,6 +13,7 @@ import { usePermissions } from "@/context/PermissionsContext.jsx";
 import { PERMISSIONS } from "@/constants/permissions.js";
 import RenewSubscriptionModal from "@/features/Dashboard/components/RenewSubscriptionModal.jsx";
 import { BillingCyclesTab, RecordOfflinePaymentModal } from "../components/SubscriptionPaymentsPanel.jsx";
+import EntityEmailHistory from "@/features/Settings/components/EntityEmailHistory.jsx";
 
 import ViewSubscription from "./ViewSubscription.jsx";
 
@@ -109,6 +110,7 @@ export default function ViewSubscriptionPage() {
   const canDelete = hasPermission(PERMISSIONS.SUBSCRIPTIONS_DELETE);
   const canViewPayments = hasPermission(PERMISSIONS.PAYMENTS_VIEW);
   const canManagePayments = hasPermission(PERMISSIONS.PAYMENTS_MANAGE);
+  const canViewEmailLogs = hasPermission(PERMISSIONS.NOTIFICATION_LOGS_VIEW);
 
   const handleCopyPaymentLink = async () => {
     try {
@@ -228,8 +230,8 @@ export default function ViewSubscriptionPage() {
       </header>
 
       <div className="max-w-[1600px] mx-auto p-6 sm:p-10 space-y-6">
-        {canViewPayments && (
-          <div className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        {(canViewPayments || canViewEmailLogs) && (
+          <div className="inline-flex flex-wrap items-center p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
             <button
               onClick={() => setActiveTab("details")}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
@@ -241,22 +243,42 @@ export default function ViewSubscriptionPage() {
               <FileText className="w-3.5 h-3.5" />
               Subscription Details
             </button>
-            <button
-              onClick={() => setActiveTab("cycles")}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
-                activeTab === "cycles"
-                  ? "bg-blue-600 text-white shadow-sm"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <History className="w-3.5 h-3.5" />
-              Billing Cycles
-            </button>
+            {canViewPayments && (
+              <button
+                onClick={() => setActiveTab("cycles")}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+                  activeTab === "cycles"
+                    ? "bg-blue-600 text-white shadow-sm"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                <History className="w-3.5 h-3.5" />
+                Billing Cycles
+              </button>
+            )}
+            {canViewEmailLogs && (
+              <button
+                onClick={() => setActiveTab("emails")}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+                  activeTab === "emails"
+                    ? "bg-blue-600 text-white shadow-sm"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                <Mail className="w-3.5 h-3.5" />
+                Email History
+              </button>
+            )}
           </div>
         )}
 
         {activeTab === "cycles" && canViewPayments ? (
           <BillingCyclesTab subscription={subscription} />
+        ) : activeTab === "emails" && canViewEmailLogs ? (
+          <EntityEmailHistory
+            subscriptionId={subscription.sub_id || id}
+            title="Subscription Email History"
+          />
         ) : (
           <ViewSubscription
             subscription={subscription}

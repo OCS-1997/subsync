@@ -99,7 +99,7 @@ import { listReminderPoliciesController, getReminderPolicyController, createRemi
 import { listEmailTemplatesController, getEmailTemplateController, upsertEmailTemplateController, updateEmailTemplateController, deleteEmailTemplateController, previewEmailTemplateController } from '../controllers/emailTemplateController.js';
 import { getFilterOptionsController, previewAudienceController, sendTestBulkEmailController, sendBulkCampaignController, listCampaignsController, getCampaignDetailsController } from '../controllers/bulkCommunicationController.js';
 import { listNotificationLogsController, getNotificationLogController } from '../controllers/notificationLogController.js';
-import { listEmailLogsController, getEmailLogController } from '../controllers/emailLogController.js';
+import { listEmailLogsController, getEmailLogController, resendEmailLogController } from '../controllers/emailLogController.js';
 import { getAllTaxes, getTaxByIdController, createTax, editTax, deleteTax, getDefaultTaxPref, setDefaultTaxPref, getAllActiveTaxRates, getAllTaxGroupsController, getTaxGroupByIdController, createTaxGroupController, updateTaxGroupController, deleteTaxGroupController, getDefaultTaxPreferencesController, setDefaultTaxPreferencesController } from '../controllers/taxController.js';
 import { getGSTSettingsController, updateGSTSettingsController } from '../controllers/gstSettingsController.js';
 import { getallUsers, getUser, createUserController, updateUserController, deleteUserController } from '../controllers/userController.js';
@@ -486,6 +486,7 @@ router.get('/notification-logs/:id', isAuthenticated, authorize(PERMISSIONS.NOTI
 // Email Logs
 router.get('/email-logs', isAuthenticated, authorize(PERMISSIONS.NOTIFICATION_LOGS_VIEW), listEmailLogsController);
 router.get('/email-logs/:id', isAuthenticated, authorize(PERMISSIONS.NOTIFICATION_LOGS_VIEW), getEmailLogController);
+router.post('/email-logs/:id/resend', isAuthenticated, authorize(PERMISSIONS.NOTIFICATION_LOGS_VIEW), resendEmailLogController);
 
 // Taxes Rates
 router.get('/all-taxes', isAuthenticated, authorize(PERMISSIONS.TAXES_VIEW), getAllTaxes);

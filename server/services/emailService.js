@@ -490,6 +490,8 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
         return null;
     };
 
+    let finalHtml = html || null;
+
     const recordLog = async ({ status, providerId = null, error = null, recipientsForLog = rawRecipients }) => {
         const customerId = await resolveCustomerId(recipientsForLog);
         await createEmailLog({
@@ -498,6 +500,7 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
             user_id: logMeta?.user_id || null,
             recipient_email: recipientsForLog.length > 0 ? recipientsForLog.join(', ') : (to || 'N/A'),
             subject: subject || null,
+            body_html: finalHtml,
             template_key: logMeta?.template_key || null,
             source: logMeta?.source || 'system',
             status,
@@ -513,7 +516,7 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
     }
 
     const { logoSrc, logoBuffer } = getOcsLogoConfig();
-    let finalHtml = injectOcsLogoIntoEmail(html, logoSrc);
+    finalHtml = injectOcsLogoIntoEmail(html, logoSrc);
     const finalAttachments = Array.isArray(attachments) ? [...attachments] : [];
 
     if (logoBuffer && finalHtml && finalHtml.includes('cid:ocs-logo')) {

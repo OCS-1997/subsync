@@ -617,6 +617,7 @@ CREATE TABLE IF NOT EXISTS email_logs (
     user_id BIGINT NULL,
     recipient_email TEXT NOT NULL,
     subject VARCHAR(500) NULL,
+    body_html MEDIUMTEXT NULL,
     template_key VARCHAR(100) NULL,
     source VARCHAR(64) NOT NULL DEFAULT 'system',
     status ENUM('sent', 'failed', 'blocked', 'queued', 'skipped') NOT NULL DEFAULT 'sent',
