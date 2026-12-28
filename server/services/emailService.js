@@ -8,6 +8,7 @@ import { getEmailTemplateByKey } from '../models/emailTemplateModel.js';
 import { getSubscriptionById } from '../models/subscriptionModel.js';
 import { getCustomerById } from '../models/customerModel.js';
 import { getPublicPaymentUrl } from './paymentService.js';
+import { createEmailLog } from '../models/emailLogModel.js';
 import appDB from '../db/subsyncDB.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -461,8 +462,53 @@ export function buildTemplateContext(subscription, customer, items, runAt, optio
  * @param {Array} emailData.attachments - Array of attachment objects { filename, content, type, disposition, content_id (SendGrid) / cid (Nodemailer) }
  * @returns {Promise<{success: boolean, providerId: string|null, error: string|null}>}
  */
-export async function sendEmail({ to, subject, html, attachment_url = null, attachments = [] }) {
+export async function sendEmail({ to, subject, html, attachment_url = null, attachments = [], logMeta = {} }) {
+    const rawRecipients = Array.isArray(to)
+        ? to.flatMap(t => typeof t === 'string' ? t.split(',') : [t]).map(e => typeof e === 'string' ? e.split('#')[0].trim() : e).filter(Boolean)
+        : (typeof to === 'string' ? to.split(',').map(e => e.split('#')[0].trim()).filter(Boolean) : []);
+
+    const resolveCustomerId = async (recipientList) => {
+        if (logMeta?.customer_id) return logMeta.customer_id;
+        try {
+            if (logMeta?.subscription_id) {
+                const [subRows] = await appDB.query(`SELECT customer_id FROM subscriptions WHERE sub_id = ? LIMIT 1`, [logMeta.subscription_id]);
+                if (subRows?.[0]?.customer_id) return subRows[0].customer_id;
+            }
+            if (recipientList && recipientList.length > 0) {
+                const cleanEmails = recipientList.map(e => String(e).toLowerCase().trim()).filter(Boolean);
+                if (cleanEmails.length > 0) {
+                    const [custRows] = await appDB.query(
+                        `SELECT customer_id FROM customers WHERE LOWER(TRIM(primary_email)) IN (?) LIMIT 1`,
+                        [cleanEmails]
+                    );
+                    if (custRows?.[0]?.customer_id) return custRows[0].customer_id;
+                }
+            }
+        } catch (err) {
+            console.error('[sendEmail] Error resolving customer_id for email log:', err.message);
+        }
+        return null;
+    };
+
+    const recordLog = async ({ status, providerId = null, error = null, recipientsForLog = rawRecipients }) => {
+        const customerId = await resolveCustomerId(recipientsForLog);
+        await createEmailLog({
+            subscription_id: logMeta?.subscription_id || null,
+            customer_id: customerId,
+            user_id: logMeta?.user_id || null,
+            recipient_email: recipientsForLog.length > 0 ? recipientsForLog.join(', ') : (to || 'N/A'),
+            subject: subject || null,
+            template_key: logMeta?.template_key || null,
+            source: logMeta?.source || 'system',
+            status,
+            provider_id: providerId,
+            error,
+            sent_at: new Date(),
+        });
+    };
+
     if (!emailProvider) {
+        await recordLog({ status: 'failed', error: 'Email provider not configured' });
         throw new Error('Email provider not configured');
     }
 
@@ -522,10 +568,12 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
                 }
                 if (recipients.length === 0) {
                     console.warn(`[sendEmail] Email delivery completely blocked: all recipients belong to inactive accounts.`);
+                    const errMsg = 'Email delivery blocked: recipient account is inactive';
+                    await recordLog({ status: 'blocked', error: errMsg, recipientsForLog: rawRecipients });
                     return {
                         success: false,
                         blocked: true,
-                        error: 'Email delivery blocked: recipient account is inactive',
+                        error: errMsg,
                         providerId: null
                     };
                 }
@@ -560,9 +608,11 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
             }
 
             const [response] = await sgMail.send(msg);
+            const providerId = response.headers['x-message-id'] || null;
+            await recordLog({ status: 'sent', providerId, recipientsForLog: recipients });
             return {
                 success: true,
-                providerId: response.headers['x-message-id'] || null,
+                providerId,
                 error: null,
             };
         } else if (emailProvider === 'smtp') {
@@ -603,9 +653,11 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
             }
 
             const info = await transporter.sendMail(mailOptions);
+            const providerId = info.messageId || null;
+            await recordLog({ status: 'sent', providerId, recipientsForLog: recipients });
             return {
                 success: true,
-                providerId: info.messageId || null,
+                providerId,
                 error: null,
             };
         } else {
@@ -614,34 +666,32 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
     } catch (error) {
         console.error('Error sending email:', error);
 
+        let errorMessage = error.message || 'Unknown error';
+
         // Handle specific error cases
         if (error.response) {
             const statusCode = error.response.statusCode || error.response.status;
 
             // 4xx errors are permanent failures
             if (statusCode >= 400 && statusCode < 500) {
-                return {
-                    success: false,
-                    providerId: null,
-                    error: `Permanent failure (${statusCode}): ${error.message}`,
-                };
-            }
-
-            // 429 is rate limiting
-            if (statusCode === 429) {
+                errorMessage = `Permanent failure (${statusCode}): ${error.message}`;
+            } else if (statusCode === 429) {
+                // 429 is rate limiting
                 const retryAfter = error.response.headers['retry-after'] || 60;
-                return {
-                    success: false,
-                    providerId: null,
-                    error: `Rate limited. Retry after ${retryAfter} seconds`,
-                };
+                errorMessage = `Rate limited. Retry after ${retryAfter} seconds`;
             }
         }
+
+        await recordLog({
+            status: 'failed',
+            error: errorMessage,
+            recipientsForLog: recipients.length > 0 ? recipients : rawRecipients,
+        });
 
         return {
             success: false,
             providerId: null,
-            error: error.message || 'Unknown error',
+            error: errorMessage,
         };
     }
 }
@@ -702,17 +752,41 @@ export async function sendReminderEmail(subscriptionId, templateKey, runAt, opti
             throw new Error(`No email address found for subscription ${subscriptionId}`);
         }
 
+        const emailSource = options.source || (
+            templateKey === 'renewal_confirmation'
+                ? 'renewal_confirmation'
+                : (options.isManual ? 'manual_reminder' : 'scheduled_reminder')
+        );
+
         // Send email (invoices are embedded in HTML, no PDF attachments)
         const result = await sendEmail({
             to: recipients,
             subject,
             html,
             attachment_url: null, // No PDF attachments - invoice is embedded in email body
+            logMeta: {
+                subscription_id: subscriptionId,
+                customer_id: customer.customer_id,
+                user_id: options.userId || null,
+                template_key: templateKey,
+                source: emailSource,
+            },
         });
 
         return result;
     } catch (error) {
         console.error(`Error sending reminder email for ${subscriptionId}:`, error);
+        await createEmailLog({
+            subscription_id: subscriptionId,
+            user_id: options.userId || null,
+            recipient_email: options.to ? (Array.isArray(options.to) ? options.to.join(', ') : String(options.to)) : 'N/A',
+            subject: options.customSubject || null,
+            template_key: templateKey,
+            source: options.source || (templateKey === 'renewal_confirmation' ? 'renewal_confirmation' : (options.isManual ? 'manual_reminder' : 'scheduled_reminder')),
+            status: 'failed',
+            error: error.message || 'Unknown error',
+            sent_at: new Date(),
+        });
         return {
             success: false,
             providerId: null,

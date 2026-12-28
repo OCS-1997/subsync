@@ -441,12 +441,12 @@ function NavBar({ toggleSidebar }) {
 
                 {hasPermission(PERMISSIONS.NOTIFICATION_LOGS_VIEW) && (
                   <Link
-                    to={`/${user?.username}/dashboard/settings/notification-logs`}
+                    to={`/${user?.username}/dashboard/settings/email-logs`}
                     onClick={() => setSettingsOpen(false)}
                     className="text-foreground hover:text-primary hover:translate-x-2 transition-all duration-200 ease-in-out flex items-center gap-2"
                   >
-                    <FileText className="h-5 w-5" />
-                    Notification Logs
+                    <Mail className="h-5 w-5" />
+                    Email Logs
                   </Link>
                 )}
 

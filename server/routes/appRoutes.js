@@ -99,6 +99,7 @@ import { listReminderPoliciesController, getReminderPolicyController, createRemi
 import { listEmailTemplatesController, getEmailTemplateController, upsertEmailTemplateController, updateEmailTemplateController, deleteEmailTemplateController, previewEmailTemplateController } from '../controllers/emailTemplateController.js';
 import { getFilterOptionsController, previewAudienceController, sendTestBulkEmailController, sendBulkCampaignController, listCampaignsController, getCampaignDetailsController } from '../controllers/bulkCommunicationController.js';
 import { listNotificationLogsController, getNotificationLogController } from '../controllers/notificationLogController.js';
+import { listEmailLogsController, getEmailLogController } from '../controllers/emailLogController.js';
 import { getAllTaxes, getTaxByIdController, createTax, editTax, deleteTax, getDefaultTaxPref, setDefaultTaxPref, getAllActiveTaxRates, getAllTaxGroupsController, getTaxGroupByIdController, createTaxGroupController, updateTaxGroupController, deleteTaxGroupController, getDefaultTaxPreferencesController, setDefaultTaxPreferencesController } from '../controllers/taxController.js';
 import { getGSTSettingsController, updateGSTSettingsController } from '../controllers/gstSettingsController.js';
 import { getallUsers, getUser, createUserController, updateUserController, deleteUserController } from '../controllers/userController.js';
@@ -478,9 +479,13 @@ router.put('/email-templates/:id', isAuthenticated, authorize(PERMISSIONS.EMAIL_
 router.delete('/email-templates/:id', isAuthenticated, authorize(PERMISSIONS.EMAIL_TEMPLATES_DELETE), deleteEmailTemplateController);
 router.post('/email-templates/:id/preview', isAuthenticated, authorize(PERMISSIONS.EMAIL_TEMPLATES_VIEW), previewEmailTemplateController);
 
-// Notification Logs
+// Notification Logs (legacy)
 router.get('/notification-logs', isAuthenticated, authorize(PERMISSIONS.NOTIFICATION_LOGS_VIEW), listNotificationLogsController);
 router.get('/notification-logs/:id', isAuthenticated, authorize(PERMISSIONS.NOTIFICATION_LOGS_VIEW), getNotificationLogController);
+
+// Email Logs
+router.get('/email-logs', isAuthenticated, authorize(PERMISSIONS.NOTIFICATION_LOGS_VIEW), listEmailLogsController);
+router.get('/email-logs/:id', isAuthenticated, authorize(PERMISSIONS.NOTIFICATION_LOGS_VIEW), getEmailLogController);
 
 // Taxes Rates
 router.get('/all-taxes', isAuthenticated, authorize(PERMISSIONS.TAXES_VIEW), getAllTaxes);

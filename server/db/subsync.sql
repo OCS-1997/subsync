@@ -610,6 +610,28 @@ CREATE TABLE IF NOT EXISTS notification_logs (
         ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS email_logs (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    subscription_id VARCHAR(50) NULL,
+    customer_id VARCHAR(50) NULL,
+    user_id BIGINT NULL,
+    recipient_email TEXT NOT NULL,
+    subject VARCHAR(500) NULL,
+    template_key VARCHAR(100) NULL,
+    source VARCHAR(64) NOT NULL DEFAULT 'system',
+    status ENUM('sent', 'failed', 'blocked', 'queued', 'skipped') NOT NULL DEFAULT 'sent',
+    provider_id VARCHAR(255) NULL,
+    error TEXT NULL,
+    sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_email_logs_subscription (subscription_id),
+    INDEX idx_email_logs_customer (customer_id),
+    INDEX idx_email_logs_template (template_key),
+    INDEX idx_email_logs_source (source),
+    INDEX idx_email_logs_status (status),
+    INDEX idx_email_logs_sent_at (sent_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS failed_jobs (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     job_name VARCHAR(255) NOT NULL,

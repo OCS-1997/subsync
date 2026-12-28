@@ -212,12 +212,12 @@ const SettingsIndex = () => {
                     permission: PERMISSIONS.ACTIVITY_LOGS_VIEW
                 },
                 {
-                    id: 'notifications',
-                    title: "Notification Logs",
-                    description: "Sent history",
-                    icon: FileText,
-                    path: "notification-logs",
-                    color: "text-slate-600",
+                    id: 'email-logs',
+                    title: "Email Logs",
+                    description: "Sent emails & status",
+                    icon: Mail,
+                    path: "email-logs",
+                    color: "text-blue-500",
                     permission: PERMISSIONS.NOTIFICATION_LOGS_VIEW
                 },
                 {

@@ -84,6 +84,7 @@ export const renewSubscriptionController = async (req, res) => {
             try {
                 emailResult = await sendReminderEmail(id, 'renewal_confirmation', new Date(), {
                     isManual: true,
+                    userId,
                     to: recipient_email ? recipient_email.split(',').map(e => e.trim()).filter(Boolean) : undefined,
                     customSubject: custom_subject || undefined,
                     old_end_date: oldEndDateFormatted

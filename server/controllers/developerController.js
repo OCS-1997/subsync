@@ -64,7 +64,12 @@ export const triggerTestEmail = async (req, res) => {
         const result = await sendEmail({
             to: targetEmail,
             subject: `[Diagnostic] Subsync Mail Configuration Test`,
-            html
+            html,
+            logMeta: {
+                user_id: req.user?.id || null,
+                template_key: 'diagnostic_test',
+                source: 'system'
+            }
         });
 
         if (result.success) {

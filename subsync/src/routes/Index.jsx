@@ -38,7 +38,7 @@ import RoleManagement from '@/features/Settings/RoleManagement.jsx';
 import ReminderPolicies from '@/features/Settings/ReminderPolicies.jsx';
 import EmailTemplates from '@/features/Settings/EmailTemplates.jsx';
 import BulkCommunicationPage from '@/features/BulkCommunication/BulkCommunicationPage.jsx';
-import NotificationLogs from '@/features/Settings/NotificationLogs.jsx';
+import EmailLogs from '@/features/Settings/EmailLogs.jsx';
 import QuickToolsAdmin from '@/features/QuickTools/pages/QuickToolsAdmin.jsx';
 import DashboardSettings from '@/features/Settings/DashboardSettings.jsx';
 import HelpPage from '@/features/Help/HelpPage.jsx';
@@ -262,7 +262,8 @@ const router = createBrowserRouter(
           { path: "roles", element: <PermissionGate required={PERMISSIONS.ROLES_VIEW}><RoleManagement /></PermissionGate> },
           { path: "reminder-policies", element: <PermissionGate required={PERMISSIONS.REMINDER_POLICIES_VIEW}><ReminderPolicies /></PermissionGate> },
           { path: "email-templates", element: <PermissionGate required={PERMISSIONS.EMAIL_TEMPLATES_VIEW}><EmailTemplates /></PermissionGate> },
-          { path: "notification-logs", element: <PermissionGate required={PERMISSIONS.NOTIFICATION_LOGS_VIEW}><NotificationLogs /></PermissionGate> },
+          { path: "email-logs", element: <PermissionGate required={PERMISSIONS.NOTIFICATION_LOGS_VIEW}><EmailLogs /></PermissionGate> },
+          { path: "notification-logs", element: <PermissionGate required={PERMISSIONS.NOTIFICATION_LOGS_VIEW}><EmailLogs /></PermissionGate> },
           { path: "quick-tools", element: <PermissionGate required={PERMISSIONS.QUICK_TOOLS_MANAGE}><QuickToolsAdmin /></PermissionGate> },
           { path: "dashboard-settings", element: <PermissionGate required={PERMISSIONS.DASHBOARD_CONFIGURE}><DashboardSettings /></PermissionGate> },
           { path: "teams", element: <PermissionGate required={PERMISSIONS.TEAMS_MANAGE}><TeamsSettings /></PermissionGate> },

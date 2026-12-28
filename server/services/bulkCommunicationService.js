@@ -43,6 +43,10 @@ export async function sendTestBulkEmailService({ to, subject, bodyHtml, sampleRe
     to,
     subject: `[TEST] ${renderedSubject}`,
     html: renderedHtml,
+    logMeta: {
+      template_key: "bulk_test",
+      source: "bulk_communication",
+    },
   });
 
   return { success: true, to };
@@ -75,6 +79,11 @@ async function processCampaignInBackground(campaignId, recipients, subject, body
               to: recipient.primary_email,
               subject: renderedSubject,
               html: renderedHtml,
+              logMeta: {
+                customer_id: recipient.customer_id,
+                template_key: `bulk_campaign_${campaignId}`,
+                source: "bulk_communication",
+              },
             });
 
             sentCount += 1;

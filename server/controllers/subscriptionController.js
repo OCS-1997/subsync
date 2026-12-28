@@ -208,6 +208,7 @@ const sendReminderController = async (req, res) => {
     // Send the email immediately
     const result = await sendReminderEmail(id, templateKey, new Date(), {
       isManual: true,
+      userId: req.user?.id || null,
       to,
       customSubject: subject,
       customHtml: html
