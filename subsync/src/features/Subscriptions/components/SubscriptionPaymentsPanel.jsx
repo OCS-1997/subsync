@@ -3,6 +3,7 @@ import { CheckCircle2, Clock, AlertCircle, Download, Banknote } from "lucide-rea
 import { toast } from "@/utils/toast";
 import api from "@/lib/axiosInstance.js";
 import Hamster from "@/components/animations/Hamster.jsx";
+import Pagination from "@/components/layouts/Pagination.jsx";
 import { Card, CardContent } from "@/components/ui/card.jsx";
 import { Badge } from "@/components/ui/badge.jsx";
 import { Button } from "@/components/ui/button.jsx";
@@ -47,6 +48,8 @@ export function BillingCyclesTab({ subscription }) {
   const [loading, setLoading] = useState(true);
   const [cycles, setCycles] = useState([]);
   const [downloadingId, setDownloadingId] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const fetchCycles = async () => {
     if (!subscription?.sub_id) return;
@@ -54,6 +57,7 @@ export function BillingCyclesTab({ subscription }) {
       setLoading(true);
       const res = await api.get(`/subscriptions/${subscription.sub_id}/cycles`);
       setCycles(res.data?.cycles || []);
+      setCurrentPage(1);
     } catch (e) {
       toast.error(e.normalizedMessage || "Failed to load billing cycles");
     } finally {
@@ -127,9 +131,42 @@ export function BillingCyclesTab({ subscription }) {
     );
   }
 
+  const totalPages = Math.max(1, Math.ceil(cycles.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedCycles = cycles.slice(
+    (safePage - 1) * pageSize,
+    safePage * pageSize
+  );
+
   return (
     <div className="space-y-4">
-      {cycles.map((cycle) => {
+      <div className="flex items-center justify-between gap-4 px-1">
+        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+          Showing {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, cycles.length)} of {cycles.length} billing {cycles.length === 1 ? "cycle" : "cycles"}
+        </p>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-slate-400">Rows:</span>
+          <Select
+            value={String(pageSize)}
+            onValueChange={(val) => {
+              setPageSize(parseInt(val, 10));
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger className="h-8 w-[68px] rounded-xl text-xs bg-white dark:bg-slate-900">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="rounded-xl">
+              <SelectItem value="5">5</SelectItem>
+              <SelectItem value="10">10</SelectItem>
+              <SelectItem value="25">25</SelectItem>
+              <SelectItem value="50">50</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {paginatedCycles.map((cycle) => {
         const isPaid = cycle.status === "paid";
         const isOverdue = cycle.status === "overdue" || cycle.status === "failed";
 
@@ -205,6 +242,13 @@ export function BillingCyclesTab({ subscription }) {
           </Card>
         );
       })}
+
+      <Pagination
+        currentPage={safePage}
+        setCurrentPage={setCurrentPage}
+        totalPages={totalPages}
+        totalRecords={cycles.length}
+      />
     </div>
   );
 }

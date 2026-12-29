@@ -76,7 +76,7 @@ export default function ViewSubscription({
     <div className="space-y-8 pb-20">
       {/* Primary Header Card */}
       <Card className="rounded-[2.5rem] overflow-hidden border-none shadow-[0_20px_60px_rgba(0,0,0,0.04)] dark:shadow-[0_20px_60px_rgba(0,0,0,0.2)] bg-white dark:bg-slate-900 transition-all duration-500">
-        <CardContent className="px-12 py-12">
+        <CardContent className="px-6 py-8 sm:px-10 sm:py-10">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-8">
             <div className="flex flex-col md:flex-row items-center gap-8">
               <div className="w-24 h-24 rounded-[2rem] bg-slate-50 dark:bg-slate-800 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0 border border-gray-100 dark:border-slate-700">
