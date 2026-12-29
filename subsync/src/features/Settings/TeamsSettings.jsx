@@ -311,17 +311,17 @@ function TeamsSettings() {
     return (
         <div className="container py-8 max-w-7xl mx-auto px-4">
             <PageHeader
-                title="Teams Management"
-                description="Create and organize teams for better collaboration"
+                title="Teams"
+                description="Create teams, pick a team lead, and manage who belongs to each team."
                 breadcrumbItems={[
                     { label: "Dashboard", href: `/${user?.username}/dashboard` },
                     { label: "Settings", href: `/${user?.username}/dashboard/settings` },
                     { label: "Teams" }
                 ]}
                 actions={
-                    <Button onClick={() => openTeamDialog('add')} className="#bg-blue-600 hover:bg-blue-700 text-white rounded-[1.2rem] px-8 h-14 font-black uppercase tracking-widest text-[11px] shadow-xl shadow-blue-500/25 active:scale-95 transition-all">
+                    <Button onClick={() => openTeamDialog('add')} className="bg-blue-600 hover:bg-blue-700 text-white rounded-2xl px-6 h-12 font-bold text-xs shadow-lg shadow-blue-500/20 active:scale-95 transition-all gap-2">
                         <Plus className="w-4 h-4" />
-                        Create New Team
+                        Create Team
                     </Button>
                 }
             />
@@ -348,7 +348,7 @@ function TeamsSettings() {
                                 <UserCheck className="w-6 h-6" />
                             </div>
                             <div>
-                                <p className="text-xs font-black uppercase tracking-widest text-emerald-600/60 dark:text-emerald-400">Active Members</p>
+                                <p className="text-xs font-black uppercase tracking-widest text-emerald-600/60 dark:text-emerald-400">Team Members</p>
                                 <h3 className="text-3xl font-black text-slate-900 dark:text-white">{stats.totalMembers}</h3>
                             </div>
                         </div>
@@ -412,105 +412,115 @@ function TeamsSettings() {
                         const teamLeadName = team.team_lead_name || members.find(m => m.username === team.team_lead_username)?.user_name;
                         
                         return (
-                            <Card key={team.id} className="rounded-3xl group border-slate-200 dark:border-slate-800 hover:shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:hover:shadow-[0_8px_30px_rgb(0,0,0,0.2)] transition-all duration-300 overflow-hidden relative cursor-pointer" onClick={() => openViewDialog(team)}>
+                            <Card key={team.id} className="rounded-3xl group border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-950 hover:shadow-[0_12px_32px_rgb(0,0,0,0.06)] dark:hover:shadow-[0_12px_32px_rgb(0,0,0,0.25)] transition-all duration-300 overflow-hidden flex flex-col cursor-pointer" onClick={() => openViewDialog(team)}>
                                 <div 
-                                    className="h-1.5 w-full opacity-80" 
-                                    style={{ backgroundColor: team.color }}
+                                    className="h-1.5 w-full" 
+                                    style={{ backgroundColor: team.color || '#3b82f6' }}
                                 />
-                                <CardHeader className="pb-3 border-b border-slate-50 dark:border-slate-900">
-                                    <div className="flex items-start justify-between">
-                                        <div className="flex-1 min-w-0">
-                                            <CardTitle className="text-xl font-black truncate text-slate-900 dark:text-white group-hover:text-blue-600 transition-colors">
-                                                {team.team_name}
-                                            </CardTitle>
-                                            <CardDescription className="flex items-center gap-1.5 mt-1">
-                                                <Badge variant="secondary" className="text-[10px] uppercase tracking-tighter font-bold rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2">
-                                                    #{team.id}
-                                                </Badge>
-                                                <span className="text-xs font-medium text-slate-500">{members.length} {members.length === 1 ? 'member' : 'members'}</span>
-                                            </CardDescription>
+                                <CardHeader className="pb-3">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="flex items-center gap-3.5 min-w-0">
+                                            <div
+                                                className="w-11 h-11 rounded-2xl flex items-center justify-center text-white font-black text-base shrink-0 shadow-sm"
+                                                style={{ backgroundColor: team.color || '#3b82f6' }}
+                                            >
+                                                {team.team_name.charAt(0).toUpperCase()}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <CardTitle className="text-lg font-extrabold truncate text-slate-900 dark:text-white group-hover:text-blue-600 transition-colors">
+                                                    {team.team_name}
+                                                </CardTitle>
+                                                <CardDescription className="text-xs font-medium text-slate-500 mt-0.5">
+                                                    {members.length} {members.length === 1 ? 'member' : 'members'}
+                                                </CardDescription>
+                                            </div>
                                         </div>
-                                        <div className="flex items-center" onClick={(e) => e.stopPropagation()}>
+                                        <div className="flex items-center shrink-0" onClick={(e) => e.stopPropagation()}>
                                             <DropdownMenu>
                                                 <DropdownMenuTrigger asChild>
-                                                    <Button variant="ghost" size="sm" className="h-9 w-9 p-0 rounded-2xl hover:bg-slate-100 dark:hover:bg-slate-800">
-                                                        <MoreVertical className="w-4 h-4" />
+                                                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">
+                                                        <MoreVertical className="w-4 h-4 text-slate-500" />
                                                     </Button>
                                                 </DropdownMenuTrigger>
-                                                <DropdownMenuContent align="end" className="rounded-2xl p-2 border-slate-200 dark:border-slate-800">
+                                                <DropdownMenuContent align="end" className="rounded-2xl p-1.5 border-slate-200 dark:border-slate-800">
                                                     <DropdownMenuItem onClick={() => openViewDialog(team)} className="rounded-xl cursor-pointer">
-                                                        <Eye className="w-4 h-4 mr-3 text-slate-500" />
-                                                        <span className="font-semibold text-sm">View Details</span>
+                                                        <Eye className="w-4 h-4 mr-2.5 text-slate-500" />
+                                                        <span className="font-semibold text-xs">View Details</span>
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem onClick={() => openTeamDialog('edit', team)} className="rounded-xl cursor-pointer">
-                                                        <Edit2 className="w-4 h-4 mr-3 text-slate-500" />
-                                                        <span className="font-semibold text-sm">Edit Team Info</span>
+                                                        <Edit2 className="w-4 h-4 mr-2.5 text-slate-500" />
+                                                        <span className="font-semibold text-xs">Edit Team</span>
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem onClick={() => openMembersDialog(team)} className="rounded-xl cursor-pointer">
-                                                        <UserCog className="w-4 h-4 mr-3 text-slate-500" />
-                                                        <span className="font-semibold text-sm">Manage Members</span>
+                                                        <UserCog className="w-4 h-4 mr-2.5 text-slate-500" />
+                                                        <span className="font-semibold text-xs">Manage Members</span>
                                                     </DropdownMenuItem>
                                                     <div className="h-px bg-slate-100 dark:bg-slate-800 my-1 mx-2" />
                                                     <DropdownMenuItem 
                                                         onClick={() => setConfirmDelete({ open: true, id: team.id, name: team.team_name })}
                                                         className="rounded-xl cursor-pointer text-red-600 hover:bg-red-50 focus:bg-red-50 dark:hover:bg-red-950/20 dark:focus:bg-red-950/20"
                                                     >
-                                                        <Trash2 className="w-4 h-4 mr-3" />
-                                                        <span className="font-bold text-sm">Delete Team</span>
+                                                        <Trash2 className="w-4 h-4 mr-2.5" />
+                                                        <span className="font-semibold text-xs">Delete Team</span>
                                                     </DropdownMenuItem>
                                                 </DropdownMenuContent>
                                             </DropdownMenu>
                                         </div>
                                     </div>
                                 </CardHeader>
-                                <CardContent className="pt-5 flex flex-col h-full">
-                                    <div className="flex-1">
-                                        {team.description ? (
-                                            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-6 line-clamp-2 italic">
-                                                "{team.description}"
-                                            </p>
-                                        ) : (
-                                            <p className="text-sm text-slate-400 italic mb-6">No description provided...</p>
-                                        )}
-                                        
-                                        <div className="mb-6 space-y-4">
-                                            <div className="flex items-center justify-between group/lead">
-                                                <div className="text-xs font-bold text-slate-400 uppercase tracking-widest">Team Lead</div>
-                                                {teamLeadName ? (
-                                                    <div className="flex items-center gap-2 bg-amber-50 dark:bg-amber-900/10 px-3 py-1.5 rounded-2xl border border-amber-100 dark:border-amber-900/20">
-                                                        <Crown className="w-3.5 h-3.5 text-amber-500" />
-                                                        <span className="text-xs font-black text-amber-700 dark:text-amber-400">{teamLeadName}</span>
-                                                    </div>
-                                                ) : (
-                                                    <span className="text-xs font-bold text-slate-300 italic">Unassigned</span>
-                                                )}
-                                            </div>                                      <div className="space-y-2">
-                                                <div className="text-xs font-bold text-slate-400 uppercase tracking-widest">Members</div>
-                                                {members.length > 0 ? (
-                                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                                        {members.slice(0, 4).map((m) => (
-                                                            <div key={m.username} className="w-8 h-8 rounded-full ring-2 ring-white dark:ring-slate-950 flex items-center justify-center text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                                                                {m.user_name?.charAt(0).toUpperCase()}
-                                                            </div>
-                                                        ))}
-                                                        {members.length > 4 && (
-                                                            <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-[10px] font-black text-slate-500 border-2 border-white dark:border-slate-950">
-                                                                +{members.length - 4}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                ) : (
-                                                    <p className="text-xs text-slate-400 font-medium">No members yet</p>
-                                                )}
-                                            </div>
+
+                                <CardContent className="pt-1 pb-5 flex-1 flex flex-col justify-between gap-5">
+                                    <p className={cn(
+                                        "text-sm leading-relaxed line-clamp-2 min-h-[2.6rem]",
+                                        team.description ? "text-slate-600 dark:text-slate-300" : "text-slate-400"
+                                    )}>
+                                        {team.description || "No description added"}
+                                    </p>
+
+                                    <div className="rounded-2xl bg-slate-50/80 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800/80 p-3.5 space-y-3">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Team Lead</span>
+                                            {teamLeadName ? (
+                                                <div className="flex items-center gap-1.5 bg-amber-50 dark:bg-amber-900/20 px-2.5 py-1 rounded-xl border border-amber-100 dark:border-amber-900/30 max-w-[65%]">
+                                                    <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                                                    <span className="text-xs font-bold text-amber-700 dark:text-amber-300 truncate">{teamLeadName}</span>
+                                                </div>
+                                            ) : (
+                                                <span className="text-xs font-medium text-slate-400">Not assigned</span>
+                                            )}
+                                        </div>
+
+                                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/60 dark:border-slate-800">
+                                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Members</span>
+                                            {members.length > 0 ? (
+                                                <div className="flex items-center -space-x-1.5">
+                                                    {members.slice(0, 5).map((m) => (
+                                                        <div
+                                                            key={m.username}
+                                                            title={m.user_name || m.username}
+                                                            className="w-7 h-7 rounded-full ring-2 ring-white dark:ring-slate-900 flex items-center justify-center text-[10px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+                                                        >
+                                                            {(m.user_name || m.username).charAt(0).toUpperCase()}
+                                                        </div>
+                                                    ))}
+                                                    {members.length > 5 && (
+                                                        <div className="w-7 h-7 rounded-full ring-2 ring-white dark:ring-slate-900 bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                                                            +{members.length - 5}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <span className="text-xs text-slate-400">No members yet</span>
+                                            )}
                                         </div>
                                     </div>
-                                    
+
                                     <Button 
                                         variant="outline" 
                                         onClick={(e) => { e.stopPropagation(); openMembersDialog(team); }}
-                                        className="w-full rounded-2xl border-2 border-slate-50 dark:border-slate-900 bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold transition-all group-hover:bg-white dark:group-hover:bg-slate-950"
+                                        className="w-full h-10 rounded-xl border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold text-xs transition-all"
                                     >
+                                        <UserCog className="w-3.5 h-3.5 mr-2" />
                                         Manage Members
                                     </Button>
                                 </CardContent>
@@ -536,7 +546,7 @@ function TeamsSettings() {
                         </div>
                         <h3 className="text-2xl font-black text-slate-900 dark:text-white mb-2">No Teams Found</h3>
                         <p className="text-slate-500 mb-8 font-medium">
-                            {searchQuery ? "No teams match your search criteria. Try a different term or clear the search." : "Ready to organize your workflow? Create your first team unit to get started."}
+                            {searchQuery ? "No teams match your search. Try another name or clear the search." : "Create your first team to organize your staff."}
                         </p>
                         {searchQuery ? (
                             <Button variant="outline" onClick={() => setSearchQuery('')} className="rounded-xl">Clear Search</Button>
@@ -556,10 +566,10 @@ function TeamsSettings() {
                     <div className="h-2 w-full shrink-0" style={{ backgroundColor: teamForm.color }} />
                     <DialogHeader className="px-8 pt-8 text-left shrink-0">
                         <DialogTitle className="text-2xl font-black text-slate-900 dark:text-white">
-                            {teamDialog.mode === 'add' ? 'Create New Team' : 'Update Team Unit'}
+                            {teamDialog.mode === 'add' ? 'Create New Team' : 'Edit Team'}
                         </DialogTitle>
                         <DialogDescription className="text-slate-500 font-medium">
-                            Define the name, personality, and initial roster of your team unit.
+                            Set the team name, description, color, lead, and members.
                         </DialogDescription>
                     </DialogHeader>
                     
@@ -750,11 +760,11 @@ function TeamsSettings() {
                             </Badge>
                             
                             <p className="text-sm text-slate-500 dark:text-slate-400 mb-8 font-medium">
-                                Manage user assignments for this team unit. Members will gain access to team-specific resources.
+                                Add or remove people from this team.
                             </p>
                             
                             <div className="mt-auto w-full pt-6 border-t border-slate-200 dark:border-slate-800">
-                                <div className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4">Team Leader</div>
+                                <div className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-4">Team Lead</div>
                                 {currentMembersTeam?.team_lead_username ? (
                                     <div className="flex items-center gap-3 bg-white dark:bg-slate-950 p-3 rounded-2xl shadow-sm">
                                         <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-black text-xs">
@@ -769,7 +779,7 @@ function TeamsSettings() {
                                     </div>
                                 ) : (
                                     <Button variant="outline" className="w-full rounded-2xl border-dashed border-2 text-xs font-bold text-slate-400" onClick={() => { setMembersDialog({open: false, teamId: null}); openTeamDialog('edit', currentMembersTeam); }}>
-                                        Appoint Lead
+                                        Pick Team Lead
                                     </Button>
                                 )}
                             </div>
@@ -875,7 +885,7 @@ function TeamsSettings() {
                                         <Badge className="bg-white/20 hover:bg-white/30 text-white border-none backdrop-blur-md">
                                             #{currentViewTeam?.id}
                                         </Badge>
-                                        <span className="text-white/80 text-[10px] font-black uppercase tracking-widest">Global Team Unit</span>
+                                        <span className="text-white/80 text-[10px] font-black uppercase tracking-widest">Team Details</span>
                                     </div>
                                 </div>
                             </div>
@@ -885,7 +895,7 @@ function TeamsSettings() {
                             {/* Left Pane - Stats & Lead */}
                             <div className="p-8 bg-slate-50/50 dark:bg-slate-900/50 border-r border-slate-100 dark:border-slate-800 space-y-8">
                                 <div>
-                                    <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.2em] mb-4">Team Leader</h4>
+                                    <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.2em] mb-4">Team Lead</h4>
                                     {currentViewTeam?.team_lead_username ? (
                                         <div className="flex items-center gap-4 bg-white dark:bg-slate-950 p-4 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-800">
                                             <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-black text-lg shadow-sm">
@@ -897,13 +907,13 @@ function TeamsSettings() {
                                                 </div>
                                                 <div className="flex items-center gap-1.5 mt-0.5">
                                                     <Crown className="w-3 h-3 text-amber-500" />
-                                                    <span className="text-[9px] font-black text-amber-600/70 uppercase">Unit Lead</span>
+                                                    <span className="text-[9px] font-black text-amber-600/70 uppercase">Team Lead</span>
                                                 </div>
                                             </div>
                                         </div>
                                     ) : (
                                         <div className="p-4 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-800 text-center text-slate-400 text-xs font-bold bg-white/50 dark:bg-slate-950/50">
-                                            No leader assigned
+                                            No team lead assigned
                                         </div>
                                     )}
                                 </div>
@@ -937,10 +947,10 @@ function TeamsSettings() {
                                 <div className="text-left">
                                     <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.2em] mb-3 flex items-center gap-2">
                                         <Info className="w-3 h-3" />
-                                        Unit Description
+                                        Description
                                     </h4>
-                                    <div className="p-6 rounded-[2rem] bg-slate-50 dark:bg-slate-900 text-sm text-slate-600 dark:text-slate-400 leading-relaxed font-medium italic border border-slate-100 dark:border-slate-800/50">
-                                        {currentViewTeam?.description || "No description provided for this team unit. Set a description to help everyone understand the purpose and goals of this group."}
+                                    <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-900 text-sm text-slate-600 dark:text-slate-300 leading-relaxed border border-slate-100 dark:border-slate-800/50">
+                                        {currentViewTeam?.description || "No description added yet. Edit this team to add one."}
                                     </div>
                                 </div>
 
@@ -948,10 +958,10 @@ function TeamsSettings() {
                                     <div className="flex items-center justify-between mb-4">
                                         <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.2em] flex items-center gap-2">
                                             <UsersIcon className="w-3 h-3" />
-                                            Team Roster
+                                            Team Members
                                         </h4>
-                                        <Badge variant="secondary" className="rounded-full px-2 text-[9px] font-black bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
-                                            {currentViewTeam?.members?.length || 0} PERSONS
+                                        <Badge variant="secondary" className="rounded-full px-2.5 text-[10px] font-bold bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
+                                            {currentViewTeam?.members?.length || 0} {(currentViewTeam?.members?.length || 0) === 1 ? 'member' : 'members'}
                                         </Badge>
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-8">
@@ -971,7 +981,7 @@ function TeamsSettings() {
                                                                 <span className="text-amber-600/70">Team Leader</span>
                                                             </>
                                                         ) : (
-                                                            <span>Active Member</span>
+                                                            <span>Member</span>
                                                         )}
                                                     </div>
                                                 </div>
@@ -979,7 +989,7 @@ function TeamsSettings() {
                                         ))}
                                         {(currentViewTeam?.members || []).length === 0 && (
                                             <div className="col-span-full py-10 text-center border-2 border-dashed border-slate-100 dark:border-slate-800 rounded-3xl bg-slate-50/30 dark:bg-slate-900/10">
-                                                <p className="text-xs font-black text-slate-300 uppercase tracking-widest">Roster is currently empty</p>
+                                                <p className="text-xs font-bold text-slate-400">No members in this team yet</p>
                                             </div>
                                         )}
                                     </div>
@@ -1000,9 +1010,9 @@ function TeamsSettings() {
                         <div className="w-16 h-16 rounded-full bg-red-50 dark:bg-red-900/10 flex items-center justify-center mx-auto mb-6">
                             <Trash2 className="w-8 h-8 text-red-500" />
                         </div>
-                        <h3 className="text-xl font-black text-slate-900 dark:text-white mb-2">Delete Team Unit?</h3>
+                        <h3 className="text-xl font-black text-slate-900 dark:text-white mb-2">Delete Team?</h3>
                         <p className="text-slate-500 font-medium mb-8">
-                            Are you sure you want to delete <span className="text-slate-900 dark:text-white font-black">"{confirmDelete.name}"</span>? This action is permanent and will unassign all members.
+                            Are you sure you want to delete <span className="text-slate-900 dark:text-white font-black">"{confirmDelete.name}"</span>? This will permanently remove the team and unassign its members.
                         </p>
                         <div className="flex gap-3">
                             <Button variant="ghost" onClick={() => setConfirmDelete({ open: false, id: null, name: "" })} className="flex-1 h-12 rounded-2xl font-black text-slate-500">

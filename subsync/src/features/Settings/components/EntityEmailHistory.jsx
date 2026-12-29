@@ -3,6 +3,14 @@ import { toast } from "@/utils/toast";
 import api from "@/lib/axiosInstance";
 import { Button } from "@/components/ui/button.jsx";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card.jsx";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select.jsx";
+import Pagination from "@/components/layouts/Pagination.jsx";
 import { usePermissions } from "@/context/PermissionsContext.jsx";
 import { PERMISSIONS } from "@/constants/permissions.js";
 import EmailLogDetailModal, {
@@ -16,8 +24,6 @@ import {
   Eye,
   RotateCw,
   RefreshCw,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
 
 export default function EntityEmailHistory({
@@ -108,18 +114,43 @@ export default function EntityEmailHistory({
             </div>
           </div>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={fetchLogs}
-            disabled={loading}
-            className="rounded-xl h-9 text-xs font-bold"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`}
-            />
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">Rows:</span>
+              <Select
+                value={String(pagination.limit)}
+                onValueChange={(val) =>
+                  setPagination((prev) => ({
+                    ...prev,
+                    limit: parseInt(val, 10),
+                    page: 1,
+                  }))
+                }
+              >
+                <SelectTrigger className="h-9 w-[66px] rounded-xl text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  <SelectItem value="5">5</SelectItem>
+                  <SelectItem value="10">10</SelectItem>
+                  <SelectItem value="25">25</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchLogs}
+              disabled={loading}
+              className="rounded-xl h-9 text-xs font-bold"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`}
+              />
+              Refresh
+            </Button>
+          </div>
         </CardHeader>
 
         <CardContent className="p-0">
@@ -211,38 +242,15 @@ export default function EntityEmailHistory({
             </div>
           )}
 
-          {!loading && pagination.totalPages > 1 && (
-            <div className="px-6 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-muted-foreground">
-              <span>
-                Page {pagination.page} of {pagination.totalPages}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 rounded-lg px-2.5"
-                  disabled={pagination.page <= 1}
-                  onClick={() =>
-                    setPagination((prev) => ({ ...prev, page: prev.page - 1 }))
-                  }
-                >
-                  <ChevronLeft className="w-3.5 h-3.5 mr-1" />
-                  Prev
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 rounded-lg px-2.5"
-                  disabled={pagination.page >= pagination.totalPages}
-                  onClick={() =>
-                    setPagination((prev) => ({ ...prev, page: prev.page + 1 }))
-                  }
-                >
-                  Next
-                  <ChevronRight className="w-3.5 h-3.5 ml-1" />
-                </Button>
-              </div>
-            </div>
+          {!loading && pagination.total > 0 && (
+            <Pagination
+              currentPage={pagination.page}
+              setCurrentPage={(page) =>
+                setPagination((prev) => ({ ...prev, page }))
+              }
+              totalPages={pagination.totalPages}
+              totalRecords={pagination.total}
+            />
           )}
         </CardContent>
       </Card>
