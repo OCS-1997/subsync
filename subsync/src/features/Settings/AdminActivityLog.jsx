@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import api from '../../lib/axiosInstance';
 import Hamster from '@/components/animations/Hamster.jsx';
 import Pagination from '@/components/layouts/Pagination.jsx';
+import { PageHeader } from '@/components/ui/breadcrumb.jsx';
 import { Search, Filter, RefreshCw, Eye, Calendar, User, Globe, Activity, Database, CalendarIcon, ShieldAlert, Zap, Layers, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button.jsx';
 import { Input } from '@/components/ui/input.jsx';
@@ -149,6 +151,7 @@ const DetailViewModal = ({ log, isOpen, onClose }) => {
 };
 
 const AdminActivityLog = () => {
+  const { username } = useParams();
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -269,24 +272,21 @@ const AdminActivityLog = () => {
   };
 
   return (
-    <div className="max-w-[1600px] mx-auto px-6 py-8 h-full flex flex-col">
-      <div className="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2 mb-2 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
-            <span>Security</span>
-            <span className="opacity-40">/</span>
-            <span className="text-blue-500">Audit Engine</span>
-          </div>
-          <h1 className="text-4xl font-black uppercase tracking-tight">System Activity Log</h1>
-          <p className="text-slate-500 font-medium max-w-xl">Comprehensive immutable ledger of all system interactions and administrative operations.</p>
-        </div>
-        <div className="flex items-center gap-3">
+    <div className="max-w-[1700px] mx-auto px-4 sm:px-8 py-4 sm:py-8 h-full flex flex-col">
+      <PageHeader
+        title="Activity Logs"
+        description="View system interactions and administrative operations."
+        breadcrumbItems={[
+          { label: "Settings", href: `/${username}/dashboard/settings` },
+          { label: "Activity Logs" },
+        ]}
+        actions={
           <Button variant="outline" size="sm" onClick={() => fetchLogs(pagination.currentPage)} className="rounded-2xl h-12 border-slate-100 dark:border-slate-800 font-black uppercase text-[10px] tracking-widest px-6 shadow-sm">
             <RefreshCw className={cn("h-4 w-4 mr-2", loading && "animate-spin")} />
-            Refresh Engine
+            Refresh
           </Button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Filters Hub */}
       <Card className="rounded-[2.5rem] border-slate-100 dark:border-slate-800 shadow-2xl shadow-slate-200/50 dark:shadow-none mb-10 overflow-visible overflow-x-auto">

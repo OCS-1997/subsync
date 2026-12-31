@@ -1,11 +1,12 @@
 import { useEffect, useState, useCallback } from "react";
-import { useNavigate, useParams, Link } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "@/utils/toast";
 import api from "@/lib/axiosInstance";
 import { Button } from "@/components/ui/button.jsx";
 import { Input } from "@/components/ui/input.jsx";
 import { Card, CardContent } from "@/components/ui/card.jsx";
 import { Badge } from "@/components/ui/badge.jsx";
+import { PageHeader } from "@/components/ui/breadcrumb.jsx";
 import { usePermissions } from "@/context/PermissionsContext.jsx";
 import { PERMISSIONS } from "@/constants/permissions.js";
 import Hamster from "@/components/animations/Hamster.jsx";
@@ -387,71 +388,57 @@ const EmailLogs = () => {
   }
 
   return (
-    <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 min-h-full flex flex-col">
-      {/* Header */}
-      <div className="mb-6 sm:mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2 mb-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
-            <Link
-              to={`/${username}/dashboard/settings`}
-              className="hover:text-foreground transition-colors"
-            >
-              Settings
-            </Link>
-            <span className="opacity-40">/</span>
-            <span>Utilities</span>
-            <span className="opacity-40">/</span>
-            <span className="text-blue-500">Email Logs</span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-black uppercase tracking-tight">
-            Email Logs
-          </h1>
-          <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400 font-medium max-w-2xl">
-            See all emails sent to customers and check if they were delivered.
-          </p>
-        </div>
+    <div className="max-w-[1700px] mx-auto px-4 sm:px-8 py-4 sm:py-8 min-h-full flex flex-col">
+      <PageHeader
+        title="Email Logs"
+        description="See all emails sent to customers and check if they were delivered."
+        breadcrumbItems={[
+          { label: "Settings", href: `/${username}/dashboard/settings` },
+          { label: "Email Logs" },
+        ]}
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 bg-card border border-slate-100 dark:border-slate-800 rounded-2xl px-3 h-11 shadow-sm">
+              <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                Rows
+              </span>
+              <Select
+                value={String(pagination.limit)}
+                onValueChange={(val) =>
+                  setPagination((prev) => ({
+                    ...prev,
+                    limit: parseInt(val, 10),
+                    page: 1,
+                  }))
+                }
+              >
+                <SelectTrigger className="h-7 w-[64px] border-0 bg-transparent font-black text-xs focus:ring-0 px-1">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  <SelectItem value="10">10</SelectItem>
+                  <SelectItem value="25">25</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                  <SelectItem value="100">100</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 bg-card border border-slate-100 dark:border-slate-800 rounded-2xl px-3 h-11 shadow-sm">
-            <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-              Rows
-            </span>
-            <Select
-              value={String(pagination.limit)}
-              onValueChange={(val) =>
-                setPagination((prev) => ({
-                  ...prev,
-                  limit: parseInt(val, 10),
-                  page: 1,
-                }))
-              }
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchLogs}
+              disabled={loading}
+              className="rounded-2xl h-11 border-slate-100 dark:border-slate-800 font-black uppercase text-[10px] tracking-widest px-5 shadow-sm"
             >
-              <SelectTrigger className="h-7 w-[64px] border-0 bg-transparent font-black text-xs focus:ring-0 px-1">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="rounded-xl">
-                <SelectItem value="10">10</SelectItem>
-                <SelectItem value="25">25</SelectItem>
-                <SelectItem value="50">50</SelectItem>
-                <SelectItem value="100">100</SelectItem>
-              </SelectContent>
-            </Select>
+              <RefreshCw
+                className={cn("h-4 w-4 mr-2", loading && "animate-spin")}
+              />
+              Refresh
+            </Button>
           </div>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={fetchLogs}
-            disabled={loading}
-            className="rounded-2xl h-11 border-slate-100 dark:border-slate-800 font-black uppercase text-[10px] tracking-widest px-5 shadow-sm"
-          >
-            <RefreshCw
-              className={cn("h-4 w-4 mr-2", loading && "animate-spin")}
-            />
-            Refresh
-          </Button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Delivery Telemetry Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">

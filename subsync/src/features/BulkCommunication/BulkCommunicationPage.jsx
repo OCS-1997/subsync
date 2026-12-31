@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { Search, SlidersHorizontal, X, Loader2, AlertCircle, Users, RefreshCw } from "lucide-react";
 import { toast } from "@/utils/toast";
+import { PageHeader } from "@/components/ui/breadcrumb.jsx";
 import {
   getBulkFilterOptions,
   previewBulkAudience,
@@ -10,9 +12,9 @@ import {
 } from "./api/bulkCommunicationApi";
 
 const STEPS = [
-  { id: 1, label: "Audience", hint: "Who should receive this?" },
-  { id: 2, label: "Compose", hint: "Write your message" },
-  { id: 3, label: "Review & Send", hint: "Test & dispatch" },
+  { id: 1, label: "Audience" },
+  { id: 2, label: "Compose" },
+  { id: 3, label: "Review & Send" },
 ];
 
 export default function BulkCommunicationPage() {
@@ -20,17 +22,20 @@ export default function BulkCommunicationPage() {
   const [step, setStep] = useState(1);
 
   // Audience state
+  const [recipientType, setRecipientType] = useState("customers"); // 'customers' | 'vendors' | 'both'
   const [audienceMode, setAudienceMode] = useState("filtered"); // 'all' | 'filtered'
   const [availableServices, setAvailableServices] = useState([]);
   const [availableStatuses, setAvailableStatuses] = useState(["Active", "Soon Expiring", "Expired", "Renewed"]);
   const [selectedServices, setSelectedServices] = useState([]);
-  const [domainQuery, setDomainQuery] = useState("");
   const [selectedStatuses, setSelectedStatuses] = useState(["Active", "Soon Expiring"]);
   const [includeArchived, setIncludeArchived] = useState(false);
   const [search, setSearch] = useState("");
-  const [excludedIds, setExcludedIds] = useState([]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [selectedRecipientKeys, setSelectedRecipientKeys] = useState([]);
   const [recipients, setRecipients] = useState([]);
   const [loadingAudience, setLoadingAudience] = useState(false);
+  const [audienceError, setAudienceError] = useState(null);
+  const selectAllRef = useRef(null);
 
   // Composer state
   const [subject, setSubject] = useState("");
@@ -59,11 +64,12 @@ export default function BulkCommunicationPage() {
 
   const fetchAudience = useCallback(async () => {
     setLoadingAudience(true);
+    setAudienceError(null);
     try {
       const res = await previewBulkAudience({
+        recipientType,
         audienceMode,
         services: selectedServices,
-        domainQuery,
         statuses: selectedStatuses,
         includeArchived,
         search,
@@ -71,10 +77,11 @@ export default function BulkCommunicationPage() {
       setRecipients(res.recipients || []);
     } catch (err) {
       console.error("Failed to preview audience:", err);
+      setAudienceError(err?.response?.data?.message || "Could not load recipients. Please try again.");
     } finally {
       setLoadingAudience(false);
     }
-  }, [audienceMode, selectedServices, domainQuery, selectedStatuses, includeArchived, search]);
+  }, [recipientType, audienceMode, selectedServices, selectedStatuses, includeArchived, search]);
 
   useEffect(() => {
     const timer = setTimeout(fetchAudience, 250);
@@ -99,10 +106,44 @@ export default function BulkCommunicationPage() {
     }
   }, [view, fetchCampaigns]);
 
+  const getRecipientKey = (r) =>
+    r.recipient_type === "vendor"
+      ? `vendor_${r.vendor_id || r.customer_id}`
+      : `customer_${r.customer_id}`;
+
   const activeRecipients = useMemo(
-    () => recipients.filter((r) => !excludedIds.includes(r.customer_id)),
-    [recipients, excludedIds]
+    () => recipients.filter((r) => selectedRecipientKeys.includes(getRecipientKey(r))),
+    [recipients, selectedRecipientKeys]
   );
+
+  const showCustomerFilters = recipientType === "customers" || recipientType === "both";
+
+  const allVisibleSelected =
+    recipients.length > 0 && activeRecipients.length === recipients.length;
+  const someVisibleSelected =
+    activeRecipients.length > 0 && activeRecipients.length < recipients.length;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someVisibleSelected;
+    }
+  }, [someVisibleSelected]);
+
+  const activeFilterCount = useMemo(() => {
+    if (!showCustomerFilters) return 0;
+    if (audienceMode === "all") return 1;
+    let count = selectedStatuses.length + selectedServices.length;
+    if (includeArchived) count += 1;
+    return count;
+  }, [showCustomerFilters, audienceMode, selectedStatuses, selectedServices, includeArchived]);
+
+  const clearAllFilters = () => {
+    setSearch("");
+    setAudienceMode("filtered");
+    setSelectedStatuses([]);
+    setSelectedServices([]);
+    setIncludeArchived(false);
+  };
 
   const toggleService = (service) => {
     setSelectedServices((prev) =>
@@ -116,10 +157,21 @@ export default function BulkCommunicationPage() {
     );
   };
 
-  const toggleExclude = (customerId) => {
-    setExcludedIds((prev) =>
-      prev.includes(customerId) ? prev.filter((id) => id !== customerId) : [...prev, customerId]
+  const toggleExclude = (recipient) => {
+    const key = getRecipientKey(recipient);
+    setSelectedRecipientKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
     );
+  };
+
+  const selectAllRecipients = () => {
+    const visibleKeys = recipients.map((r) => getRecipientKey(r));
+    setSelectedRecipientKeys((prev) => Array.from(new Set([...prev, ...visibleKeys])));
+  };
+
+  const deselectAllRecipients = () => {
+    const visibleSet = new Set(recipients.map((r) => getRecipientKey(r)));
+    setSelectedRecipientKeys((prev) => prev.filter((k) => !visibleSet.has(k)));
   };
 
   const insertVariable = (variable) => {
@@ -155,17 +207,55 @@ export default function BulkCommunicationPage() {
     }
   }, [step, composeTab]);
 
-  const renderedPreviewHtml = useMemo(() => {
-    const sample = activeRecipients[0] || {
-      customer_name: "Alex Morgan",
-      domains: "acme.ai",
-      services: "Google Workspace",
+  const applyTemplatePreview = useCallback((str, sample) => {
+    if (!str) return "";
+    const vars = {
+      customer_name: sample.customer_name || "Customer",
+      domain_name: sample.domains || "example.ai",
+      service_name: sample.services || "Google Workspace",
+      email: sample.primary_email || "customer@example.com",
     };
-    return bodyHtml
-      .replace(/\{\{\s*customer_name\s*\}\}/g, sample.customer_name || "Customer")
-      .replace(/\{\{\s*domain_name\s*\}\}/g, sample.domains || "example.ai")
-      .replace(/\{\{\s*service_name\s*\}\}/g, sample.services || "Google Workspace");
-  }, [bodyHtml, activeRecipients]);
+    return str.replace(/\{\{?\s*(customer_name|domain_name|service_name|email)\s*\}?\}/g, (_, key) => vars[key] ?? "");
+  }, []);
+
+  const previewSample = useMemo(
+    () =>
+      activeRecipients[0] || {
+        customer_name: "Alex Morgan",
+        primary_email: "alex@acme.ai",
+        domains: "acme.ai",
+        services: "Google Workspace",
+      },
+    [activeRecipients]
+  );
+
+  const renderedPreviewSubject = useMemo(
+    () => applyTemplatePreview(subject, previewSample),
+    [subject, previewSample, applyTemplatePreview]
+  );
+
+  const renderedPreviewHtml = useMemo(() => {
+    const body = applyTemplatePreview(bodyHtml, previewSample);
+    return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    body { margin: 0; padding: 0; font-family: Arial, sans-serif; background-color: #ffffff; color: #1f2937; font-size: 14px; line-height: 1.6; }
+    .ocs-logo-header { text-align: center; padding: 16px 20px 12px; background-color: #ffffff; border-bottom: 1px solid #e5e7eb; }
+    .ocs-logo-header img { height: 40px; width: auto; display: inline-block; border: 0; }
+    .email-body { padding: 20px 24px; }
+    a { color: #2563eb; }
+  </style>
+</head>
+<body>
+  <div class="ocs-logo-header">
+    <img src="/logo.png" alt="Online Consultancy Services (OCS)" />
+  </div>
+  <div class="email-body">${body}</div>
+</body>
+</html>`;
+  }, [bodyHtml, previewSample, applyTemplatePreview]);
 
   const handleSendTest = async () => {
     if (!testEmail.trim() || !subject.trim() || !bodyHtml.trim()) {
@@ -200,15 +290,24 @@ export default function BulkCommunicationPage() {
 
     setSendingCampaign(true);
     try {
+      const chosenCustomerIds = activeRecipients
+        .filter((r) => r.recipient_type !== "vendor")
+        .map((r) => r.customer_id);
+      const chosenVendorIds = activeRecipients
+        .filter((r) => r.recipient_type === "vendor")
+        .map((r) => r.vendor_id || r.customer_id);
+
       const res = await sendBulkCampaign({
         filters: {
+          recipientType,
           audienceMode,
           services: selectedServices,
-          domainQuery,
+          customerIds: chosenCustomerIds,
+          vendorIds: chosenVendorIds,
           statuses: selectedStatuses,
           includeArchived,
           search,
-          excludedCustomerIds: excludedIds,
+          explicitSelection: true,
         },
         subject,
         bodyHtml,
@@ -225,74 +324,64 @@ export default function BulkCommunicationPage() {
 
   return (
     <div className="min-h-screen w-full bg-[#f6f8fc] dark:bg-gray-950 text-gray-900 dark:text-gray-100">
-      <div className="w-full px-6 py-6 space-y-6">
-        {/* Top Bar with Breadcrumbs */}
-        <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-gray-200 dark:border-gray-800">
-          <div>
-            <nav className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 mb-1">
-              <Link to={`/${username}/dashboard`} className="hover:text-gray-900 dark:hover:text-white">
-                Dashboard
-              </Link>
-              <span>/</span>
-              <span>Marketing</span>
-              <span>/</span>
-              <span className="text-gray-900 dark:text-white font-medium">Bulk Communication</span>
-            </nav>
-            <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">
-              Bulk Communication
-            </h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Select your audience, compose like Gmail, and dispatch in safe batches.
-            </p>
-          </div>
-
-          <div className="inline-flex rounded-full bg-white dark:bg-gray-900 p-1 border border-gray-200 dark:border-gray-800 shadow-sm">
-            <button
-              onClick={() => setView("wizard")}
-              className={`px-4 py-1.5 rounded-full text-sm font-medium transition ${
-                view === "wizard"
-                  ? "bg-blue-600 text-white shadow-sm"
-                  : "text-gray-600 dark:text-gray-300 hover:text-gray-900"
-              }`}
-            >
-              Compose
-            </button>
-            <button
-              onClick={() => setView("history")}
-              className={`px-4 py-1.5 rounded-full text-sm font-medium transition ${
-                view === "history"
-                  ? "bg-blue-600 text-white shadow-sm"
-                  : "text-gray-600 dark:text-gray-300 hover:text-gray-900"
-              }`}
-            >
-              Sent Campaigns
-            </button>
-          </div>
-        </header>
+      <div className="w-full px-4 sm:px-8 py-4 sm:py-8 max-w-[1700px] mx-auto space-y-6">
+        <PageHeader
+          title="Bulk Communication"
+          breadcrumbItems={[
+            { label: "Marketing" },
+            { label: "Bulk Communication" },
+          ]}
+          actions={
+            <div className="inline-flex rounded-full bg-white dark:bg-gray-900 p-1 border border-gray-200 dark:border-gray-800 shadow-sm">
+              <button
+                onClick={() => setView("wizard")}
+                className={`px-4 py-1.5 rounded-full text-sm font-medium transition ${
+                  view === "wizard"
+                    ? "bg-blue-600 text-white shadow-sm"
+                    : "text-gray-600 dark:text-gray-300 hover:text-gray-900"
+                }`}
+              >
+                Compose
+              </button>
+              <button
+                onClick={() => setView("history")}
+                className={`px-4 py-1.5 rounded-full text-sm font-medium transition ${
+                  view === "history"
+                    ? "bg-blue-600 text-white shadow-sm"
+                    : "text-gray-600 dark:text-gray-300 hover:text-gray-900"
+                }`}
+              >
+                Sent Campaigns
+              </button>
+            </div>
+          }
+        />
 
         {view === "wizard" ? (
           <>
-            {/* Stepper */}
-            <nav className="grid grid-cols-3 gap-3">
-              {STEPS.map((s) => {
+            {/* Slim Horizontal Stepper */}
+            <nav
+              aria-label="Campaign steps"
+              className="flex items-center gap-2 sm:gap-4 px-4 py-2.5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm overflow-x-auto"
+            >
+              {STEPS.map((s, idx) => {
                 const isActive = step === s.id;
                 const isDone = step > s.id;
                 return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => setStep(s.id)}
-                    className={`text-left p-3.5 rounded-2xl border transition ${
-                      isActive
-                        ? "bg-white dark:bg-gray-900 border-blue-500 shadow-sm ring-1 ring-blue-500/20"
-                        : isDone
-                        ? "bg-white/80 dark:bg-gray-900/80 border-emerald-200 dark:border-emerald-900"
-                        : "bg-white/50 dark:bg-gray-900/40 border-gray-200 dark:border-gray-800 opacity-75 hover:opacity-100"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
+                  <React.Fragment key={s.id}>
+                    <button
+                      type="button"
+                      onClick={() => setStep(s.id)}
+                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
+                        isActive
+                          ? "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                          : isDone
+                          ? "text-emerald-600 dark:text-emerald-400 hover:bg-gray-50 dark:hover:bg-gray-800/60"
+                          : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white"
+                      }`}
+                    >
                       <span
-                        className={`w-6 h-6 rounded-full text-xs font-semibold flex items-center justify-center ${
+                        className={`w-5 h-5 rounded-full text-[11px] font-semibold flex items-center justify-center ${
                           isActive
                             ? "bg-blue-600 text-white"
                             : isDone
@@ -302,195 +391,401 @@ export default function BulkCommunicationPage() {
                       >
                         {isDone ? "✓" : s.id}
                       </span>
-                      <span className="font-medium text-sm">{s.label}</span>
-                    </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 pl-8">{s.hint}</p>
-                  </button>
+                      <span>{s.label}</span>
+                    </button>
+                    {idx < STEPS.length - 1 && (
+                      <div className="h-px flex-1 min-w-[16px] bg-gray-200 dark:bg-gray-800" />
+                    )}
+                  </React.Fragment>
                 );
               })}
             </nav>
 
             {/* STEP 1: AUDIENCE */}
             {step === 1 && (
-              <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden">
-                <div className="p-6 space-y-6">
-                  {/* Mode Toggle */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-gray-100 dark:border-gray-800">
-                    <div>
-                      <h2 className="text-lg font-semibold">Choose Recipients</h2>
-                      <p className="text-xs text-gray-500">
-                        Send to everyone or narrow down by service, domain, or subscription status.
-                      </p>
+              <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-clip">
+                <div className="p-4 sm:p-6 space-y-4">
+                  {/* Top Row: Audience Type */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="inline-flex rounded-xl bg-gray-100 dark:bg-gray-800 p-1 w-full sm:w-auto">
+                      {[
+                        { key: "customers", label: "Customers Only" },
+                        { key: "vendors", label: "Vendors Only" },
+                        { key: "both", label: "Both" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => setRecipientType(opt.key)}
+                          className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
+                            recipientType === opt.key
+                              ? "bg-blue-600 text-white shadow-sm"
+                              : "text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
                     </div>
-                    <div className="inline-flex rounded-xl bg-gray-100 dark:bg-gray-800 p-1">
-                      <button
-                        type="button"
-                        onClick={() => setAudienceMode("all")}
-                        className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
-                          audienceMode === "all"
-                            ? "bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-sm"
-                            : "text-gray-600 dark:text-gray-400"
-                        }`}
-                      >
-                        All Customers
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAudienceMode("filtered")}
-                        className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
-                          audienceMode === "filtered"
-                            ? "bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-sm"
-                            : "text-gray-600 dark:text-gray-400"
-                        }`}
-                      >
-                        Filter by Service / Domain
-                      </button>
+
+                    <div className="text-xs text-gray-500 dark:text-gray-400">
+                      {loadingAudience
+                        ? "Loading recipients..."
+                        : `${recipients.length} matching ${recipients.length === 1 ? "recipient" : "recipients"}`}
                     </div>
                   </div>
 
-                  {audienceMode === "filtered" && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      <div>
-                        <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">
-                          Domain or TLD (e.g. .ai, google, acme.com)
-                        </label>
-                        <input
-                          type="text"
-                          value={domainQuery}
-                          onChange={(e) => setDomainQuery(e.target.value)}
-                          placeholder="Type domain or TLD..."
-                          className="w-full px-3.5 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 focus:bg-white dark:focus:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-                        />
-                      </div>
+                  {/* Single Search + Filters Row */}
+                  <div className="flex items-center gap-2.5">
+                    <div className="relative flex-1">
+                      <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        aria-label="Search recipients by name, email, or domain"
+                        placeholder={
+                          showCustomerFilters
+                            ? "Search by name, email, or domain/TLD (e.g. .ai)..."
+                            : "Search vendors by name or email..."
+                        }
+                        className="w-full pl-10 pr-8 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 focus:bg-white dark:focus:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                      />
+                      {search && (
+                        <button
+                          type="button"
+                          onClick={() => setSearch("")}
+                          aria-label="Clear search"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
 
-                      <div>
-                        <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">
-                          Subscription Status
-                        </label>
-                        <div className="flex flex-wrap gap-2">
-                          {availableStatuses.map((status) => (
-                            <button
+                    {showCustomerFilters && (
+                      <button
+                        type="button"
+                        onClick={() => setFiltersOpen((o) => !o)}
+                        aria-expanded={filtersOpen}
+                        className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium border transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
+                          filtersOpen || activeFilterCount > 0
+                            ? "bg-blue-50 border-blue-200 text-blue-700 dark:bg-blue-950/40 dark:border-blue-800 dark:text-blue-300"
+                            : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
+                        }`}
+                      >
+                        <SlidersHorizontal className="w-4 h-4" />
+                        <span>Filters</span>
+                        {activeFilterCount > 0 && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-600 text-white leading-none">
+                            {activeFilterCount}
+                          </span>
+                        )}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Active Filter Chips (always visible when filters apply) */}
+                  {showCustomerFilters && activeFilterCount > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {audienceMode === "all" ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                          All Customers (no subscription filter)
+                          <button
+                            type="button"
+                            onClick={() => setAudienceMode("filtered")}
+                            aria-label="Switch back to filtered customers"
+                            className="hover:opacity-75 focus-visible:outline-none"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ) : (
+                        <>
+                          {selectedStatuses.map((status) => (
+                            <span
                               key={status}
-                              type="button"
-                              onClick={() => toggleStatus(status)}
-                              className={`px-3 py-1.5 rounded-full text-xs font-medium border transition ${
-                                selectedStatuses.includes(status)
-                                  ? "bg-blue-50 border-blue-500 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300"
-                                  : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50"
-                              }`}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 border border-blue-200 dark:border-blue-800"
                             >
-                              {status}
-                            </button>
+                              Status: {status}
+                              <button
+                                type="button"
+                                onClick={() => toggleStatus(status)}
+                                aria-label={`Remove ${status} status filter`}
+                                className="hover:opacity-75 focus-visible:outline-none"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
                           ))}
-                        </div>
-                      </div>
-
-                      <div className="md:col-span-2">
-                        <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">
-                          Services ({selectedServices.length === 0 ? "All services" : `${selectedServices.length} selected`})
-                        </label>
-                        <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-3 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-800/40">
-                          {availableServices.length === 0 ? (
-                            <span className="text-xs text-gray-400">No services found</span>
-                          ) : (
-                            availableServices.map((service) => {
-                              const active = selectedServices.includes(service);
-                              return (
-                                <button
-                                  key={service}
-                                  type="button"
-                                  onClick={() => toggleService(service)}
-                                  className={`px-3 py-1 rounded-full text-xs font-medium border transition ${
-                                    active
-                                      ? "bg-gray-900 text-white border-gray-900 dark:bg-white dark:text-gray-900"
-                                      : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:border-gray-400"
-                                  }`}
-                                >
-                                  {service}
-                                </button>
-                              );
-                            })
+                          {selectedServices.map((service) => (
+                            <span
+                              key={service}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200 border border-gray-200 dark:border-gray-700"
+                            >
+                              Service: {service}
+                              <button
+                                type="button"
+                                onClick={() => toggleService(service)}
+                                aria-label={`Remove ${service} service filter`}
+                                className="hover:opacity-75 focus-visible:outline-none"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
+                          ))}
+                          {includeArchived && (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                              Include archived
+                              <button
+                                type="button"
+                                onClick={() => setIncludeArchived(false)}
+                                aria-label="Remove include archived filter"
+                                className="hover:opacity-75 focus-visible:outline-none"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
                           )}
-                        </div>
-                      </div>
+                        </>
+                      )}
                     </div>
                   )}
 
-                  {/* Recipient Preview List */}
-                  <div className="space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
-                          {activeRecipients.length} Selected
+                  {/* Collapsible Filters Panel (closed by default, hidden for Vendors Only) */}
+                  {showCustomerFilters && filtersOpen && (
+                    <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-gray-600 dark:text-gray-300">
+                          Customer Filter Mode
                         </span>
-                        {loadingAudience && <span className="text-xs text-gray-400">Updating...</span>}
+                        <div className="inline-flex rounded-xl bg-gray-200/70 dark:bg-gray-800 p-1">
+                          <button
+                            type="button"
+                            onClick={() => setAudienceMode("all")}
+                            className={`px-3 py-1 rounded-lg text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
+                              audienceMode === "all"
+                                ? "bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-sm"
+                                : "text-gray-600 dark:text-gray-400"
+                            }`}
+                          >
+                            All Customers
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAudienceMode("filtered")}
+                            className={`px-3 py-1 rounded-lg text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
+                              audienceMode === "filtered"
+                                ? "bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-sm"
+                                : "text-gray-600 dark:text-gray-400"
+                            }`}
+                          >
+                            Filter by Service / Status
+                          </button>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-3">
-                        <input
-                          type="text"
-                          value={search}
-                          onChange={(e) => setSearch(e.target.value)}
-                          placeholder="Search name or email..."
-                          className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
-                        />
-                        {audienceMode === "filtered" && (
-                          <label className="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer">
+                      {audienceMode === "filtered" && (
+                        <>
+                          <div>
+                            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">
+                              Subscription Status
+                            </label>
+                            <div className="flex flex-wrap gap-2">
+                              {availableStatuses.map((status) => (
+                                <button
+                                  key={status}
+                                  type="button"
+                                  onClick={() => toggleStatus(status)}
+                                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
+                                    selectedStatuses.includes(status)
+                                      ? "bg-blue-50 border-blue-500 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300"
+                                      : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50"
+                                  }`}
+                                >
+                                  {status}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {availableServices.length > 0 && (
+                            <div>
+                              <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">
+                                Services ({selectedServices.length === 0 ? "All services" : `${selectedServices.length} selected`})
+                              </label>
+                              <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-3 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
+                                {availableServices.map((service) => {
+                                  const active = selectedServices.includes(service);
+                                  return (
+                                    <button
+                                      key={service}
+                                      type="button"
+                                      onClick={() => toggleService(service)}
+                                      className={`px-3 py-1 rounded-full text-xs font-medium border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
+                                        active
+                                          ? "bg-gray-900 text-white border-gray-900 dark:bg-white dark:text-gray-900"
+                                          : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:border-gray-400"
+                                      }`}
+                                    >
+                                      {service}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          <label className="inline-flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
                             <input
                               type="checkbox"
                               checked={includeArchived}
                               onChange={(e) => setIncludeArchived(e.target.checked)}
+                              className="rounded text-blue-600 focus:ring-blue-500/40"
                             />
-                            Include archived
+                            Include archived subscriptions
                           </label>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Recipient Checkbox List */}
+                  <div className="max-h-[420px] min-h-[260px] overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800">
+                    {loadingAudience && recipients.length === 0 ? (
+                      <div className="p-12 flex flex-col items-center justify-center gap-2 text-gray-400">
+                        <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
+                        <span className="text-sm">Loading recipients...</span>
+                      </div>
+                    ) : audienceError ? (
+                      <div className="p-10 flex flex-col items-center justify-center gap-3 text-center">
+                        <AlertCircle className="w-7 h-7 text-rose-500" />
+                        <p className="text-sm text-gray-600 dark:text-gray-300">{audienceError}</p>
+                        <button
+                          type="button"
+                          onClick={fetchAudience}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-blue-600 text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          Retry
+                        </button>
+                      </div>
+                    ) : recipients.length === 0 ? (
+                      <div className="p-10 flex flex-col items-center justify-center gap-2 text-center">
+                        <Users className="w-7 h-7 text-gray-300 dark:text-gray-700" />
+                        <p className="text-sm font-medium text-gray-600 dark:text-gray-300">
+                          No matching recipients found
+                        </p>
+                        <p className="text-xs text-gray-400">
+                          Try a different search term or adjust your filters.
+                        </p>
+                        {(search || activeFilterCount > 0) && (
+                          <button
+                            type="button"
+                            onClick={clearAllFilters}
+                            className="mt-1 px-3 py-1.5 rounded-lg text-xs font-medium border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                          >
+                            Reset search & filters
+                          </button>
                         )}
                       </div>
-                    </div>
+                    ) : (
+                      <>
+                        {/* Select all first row */}
+                        <label className="sticky top-0 z-10 flex items-center justify-between gap-3 px-4 py-2.5 text-xs font-semibold bg-gray-50 dark:bg-gray-800/95 backdrop-blur-sm border-b border-gray-200 dark:border-gray-800 cursor-pointer">
+                          <div className="flex items-center gap-3">
+                            <input
+                              ref={selectAllRef}
+                              type="checkbox"
+                              checked={allVisibleSelected}
+                              onChange={() =>
+                                allVisibleSelected ? deselectAllRecipients() : selectAllRecipients()
+                              }
+                              className="rounded text-blue-600 focus:ring-blue-500/40"
+                            />
+                            <span className="text-gray-700 dark:text-gray-200">
+                              Select all ({recipients.length})
+                            </span>
+                          </div>
+                          {loadingAudience && (
+                            <span className="inline-flex items-center gap-1 text-gray-400 font-normal">
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              Updating...
+                            </span>
+                          )}
+                        </label>
 
-                    <div className="max-h-64 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800">
-                      {recipients.length === 0 ? (
-                        <div className="p-8 text-center text-sm text-gray-400">
-                          No matching customers found.
-                        </div>
-                      ) : (
-                        recipients.map((r) => {
-                          const checked = !excludedIds.includes(r.customer_id);
+                        {recipients.map((r) => {
+                          const isVendor = r.recipient_type === "vendor";
+                          const rowKey = getRecipientKey(r);
+                          const checked = selectedRecipientKeys.includes(rowKey);
                           return (
                             <label
-                              key={r.customer_id}
-                              className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-gray-50 dark:hover:bg-gray-800/50 cursor-pointer"
+                              key={rowKey}
+                              className={`flex items-center justify-between gap-3 px-4 py-2.5 text-sm cursor-pointer transition-colors ${
+                                checked
+                                  ? "bg-blue-50/40 dark:bg-blue-950/20"
+                                  : "hover:bg-gray-50 dark:hover:bg-gray-800/50"
+                              }`}
                             >
                               <div className="flex items-center gap-3 min-w-0">
                                 <input
                                   type="checkbox"
                                   checked={checked}
-                                  onChange={() => toggleExclude(r.customer_id)}
-                                  className="rounded text-blue-600"
+                                  onChange={() => toggleExclude(r)}
+                                  className="rounded text-blue-600 focus:ring-blue-500/40"
                                 />
                                 <div className="min-w-0">
-                                  <div className="font-medium text-gray-900 dark:text-white truncate">
-                                    {r.customer_name}
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-medium text-gray-900 dark:text-white truncate">
+                                      {r.customer_name}
+                                    </span>
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                        isVendor
+                                          ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300"
+                                          : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                      }`}
+                                    >
+                                      {isVendor ? "Vendor" : "Customer"}
+                                    </span>
                                   </div>
                                   <div className="text-xs text-gray-500 truncate">{r.primary_email}</div>
                                 </div>
                               </div>
                               <div className="text-right text-xs text-gray-400 hidden sm:block max-w-xs truncate">
-                                {r.domains || r.services || "Customer"}
+                                {r.domains || r.services || (isVendor ? "Vendor" : "Customer")}
                               </div>
                             </label>
                           );
-                        })
-                      )}
-                    </div>
+                        })}
+                      </>
+                    )}
                   </div>
                 </div>
 
-                <div className="px-6 py-4 bg-gray-50 dark:bg-gray-900/60 border-t border-gray-100 dark:border-gray-800 flex justify-end">
+                {/* Sticky Footer */}
+                <div className="sticky bottom-0 z-10 px-4 sm:px-6 py-3.5 bg-gray-50/95 dark:bg-gray-900/95 backdrop-blur-sm border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-200">
+                      {activeRecipients.length} of {recipients.length} selected
+                    </span>
+                    {activeRecipients.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={deselectAllRecipients}
+                        className="text-xs font-medium text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+
                   <button
                     type="button"
                     disabled={activeRecipients.length === 0}
                     onClick={() => setStep(2)}
-                    className="px-5 py-2 rounded-full text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 transition"
+                    className="px-5 py-2 rounded-full text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
                   >
                     Next: Compose Email →
                   </button>
@@ -516,7 +811,12 @@ export default function BulkCommunicationPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setComposeTab("preview")}
+                      onClick={() => {
+                        if (editorRef.current) {
+                          setBodyHtml(editorRef.current.innerHTML);
+                        }
+                        setComposeTab("preview");
+                      }}
                       className={`px-3 py-1 rounded-md text-xs font-medium ${
                         composeTab === "preview" ? "bg-white dark:bg-gray-800 shadow-sm" : "text-gray-500"
                       }`}
@@ -635,13 +935,24 @@ export default function BulkCommunicationPage() {
                       />
                     </>
                   ) : (
-                    <div className="p-6 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950 min-h-[260px]">
-                      <div className="text-xs text-gray-400 mb-3 pb-2 border-b dark:border-gray-800">
-                        Previewing with: {activeRecipients[0]?.customer_name || "Sample Customer"}
+                    <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-950 overflow-hidden">
+                      <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-800 space-y-1 text-xs text-gray-500 dark:text-gray-400">
+                        <div>
+                          <span className="font-semibold text-gray-700 dark:text-gray-300">To: </span>
+                          {previewSample.customer_name} &lt;{previewSample.primary_email || "customer@example.com"}&gt;
+                        </div>
+                        <div>
+                          <span className="font-semibold text-gray-700 dark:text-gray-300">Subject: </span>
+                          <span className="text-gray-900 dark:text-white font-medium">
+                            {renderedPreviewSubject || "(No subject)"}
+                          </span>
+                        </div>
                       </div>
-                      <div
-                        className="prose prose-sm dark:prose-invert max-w-none"
-                        dangerouslySetInnerHTML={{ __html: renderedPreviewHtml }}
+                      <iframe
+                        title="Email Preview"
+                        srcDoc={renderedPreviewHtml}
+                        sandbox=""
+                        className="w-full h-[380px] bg-white border-0"
                       />
                     </div>
                   )}
@@ -684,9 +995,22 @@ export default function BulkCommunicationPage() {
                       <div className="text-xl font-semibold mt-1">{activeRecipients.length} Recipients</div>
                     </div>
                     <div className="sm:col-span-2 p-4 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800">
-                      <div className="text-xs text-gray-500">Subject</div>
-                      <div className="text-sm font-medium mt-1 truncate">{subject}</div>
+                      <div className="text-xs text-gray-500">Subject (Preview)</div>
+                      <div className="text-sm font-medium mt-1 truncate">{renderedPreviewSubject || subject}</div>
                     </div>
+                  </div>
+
+                  {/* Email Preview in Review */}
+                  <div className="rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden">
+                    <div className="px-4 py-2.5 bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-xs font-medium text-gray-600 dark:text-gray-300">
+                      Message Preview ({previewSample.customer_name})
+                    </div>
+                    <iframe
+                      title="Review Email Preview"
+                      srcDoc={renderedPreviewHtml}
+                      sandbox=""
+                      className="w-full h-[320px] bg-white border-0"
+                    />
                   </div>
 
                   {/* Test Email Box */}

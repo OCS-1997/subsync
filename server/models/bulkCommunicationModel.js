@@ -11,6 +11,7 @@ function buildAudienceWhere(filters = {}) {
     statuses = [],
     includeArchived = false,
     search = "",
+    customerIds = [],
     excludedCustomerIds = [],
   } = filters;
 
@@ -64,6 +65,12 @@ function buildAudienceWhere(filters = {}) {
     params.push(term, term, term);
   }
 
+  if (Array.isArray(customerIds) && customerIds.length > 0) {
+    const placeholders = customerIds.map(() => "?").join(", ");
+    whereClauses.push(`c.customer_id IN (${placeholders})`);
+    params.push(...customerIds);
+  }
+
   if (Array.isArray(excludedCustomerIds) && excludedCustomerIds.length > 0) {
     const placeholders = excludedCustomerIds.map(() => "?").join(", ");
     whereClauses.push(`c.customer_id NOT IN (${placeholders})`);
@@ -73,77 +80,190 @@ function buildAudienceWhere(filters = {}) {
   return { whereSql: whereClauses.join(" AND "), params };
 }
 
+export async function getBulkVendors({ vendorIds = [], search = "", excludedVendorIds = [] } = {}) {
+  const whereClauses = [
+    "v.primary_email IS NOT NULL",
+    "TRIM(v.primary_email) <> ''",
+    "v.vendor_status = 'Active'",
+  ];
+  const params = [];
+
+  if (Array.isArray(vendorIds) && vendorIds.length > 0) {
+    const placeholders = vendorIds.map(() => "?").join(", ");
+    whereClauses.push(`v.vendor_id IN (${placeholders})`);
+    params.push(...vendorIds);
+  }
+
+  if (search && search.trim()) {
+    const term = `%${search.trim()}%`;
+    whereClauses.push("(v.display_name LIKE ? OR v.company_name LIKE ? OR v.primary_email LIKE ?)");
+    params.push(term, term, term);
+  }
+
+  if (Array.isArray(excludedVendorIds) && excludedVendorIds.length > 0) {
+    const placeholders = excludedVendorIds.map(() => "?").join(", ");
+    whereClauses.push(`v.vendor_id NOT IN (${placeholders})`);
+    params.push(...excludedVendorIds);
+  }
+
+  const [rows] = await appDB.query(
+    `
+    SELECT
+      v.vendor_id,
+      v.vendor_id AS customer_id,
+      COALESCE(NULLIF(v.display_name, ''), NULLIF(v.company_name, ''), CONCAT_WS(' ', v.first_name, v.last_name)) AS customer_name,
+      v.company_name,
+      v.primary_email,
+      v.secondary_email,
+      '' AS domains,
+      'Vendor' AS services,
+      0 AS matching_subscriptions,
+      'vendor' AS recipient_type
+    FROM vendors v
+    WHERE ${whereClauses.join(" AND ")}
+    ORDER BY customer_name ASC
+    `,
+    params
+  );
+
+  return rows;
+}
+
+export async function getAllActiveVendorsForFilter() {
+  const [rows] = await appDB.query(`
+    SELECT
+      v.vendor_id,
+      COALESCE(NULLIF(v.display_name, ''), NULLIF(v.company_name, ''), CONCAT_WS(' ', v.first_name, v.last_name)) AS vendor_name,
+      v.company_name,
+      v.primary_email
+    FROM vendors v
+    WHERE v.primary_email IS NOT NULL
+      AND TRIM(v.primary_email) <> ''
+      AND v.vendor_status = 'Active'
+    ORDER BY vendor_name ASC
+  `);
+  return rows;
+}
+
+export async function getAllActiveCustomersForFilter() {
+  const [rows] = await appDB.query(`
+    SELECT
+      c.customer_id,
+      COALESCE(NULLIF(c.display_name, ''), NULLIF(c.company_name, ''), CONCAT_WS(' ', c.first_name, c.last_name)) AS customer_name,
+      c.primary_email
+    FROM customers c
+    WHERE c.primary_email IS NOT NULL
+      AND TRIM(c.primary_email) <> ''
+    ORDER BY customer_name ASC
+  `);
+  return rows;
+}
+
 export async function getBulkAudience(filters = {}) {
   const {
+    recipientType = "customers",
     audienceMode = "filtered",
     services = [],
     domainQuery = "",
     statuses = [],
     includeArchived = false,
     search = "",
+    customerIds = [],
     excludedCustomerIds = [],
+    vendorIds = [],
+    excludedVendorIds = [],
+    explicitSelection = false,
   } = filters;
 
-  if (audienceMode === "all") {
-    const whereClauses = [
-      "c.primary_email IS NOT NULL",
-      "TRIM(c.primary_email) <> ''",
-    ];
-    const params = [];
+  const includeCustomers =
+    (recipientType === "customers" || recipientType === "both") &&
+    (!explicitSelection || (Array.isArray(customerIds) && customerIds.length > 0));
+  const includeVendors =
+    (recipientType === "vendors" || recipientType === "both") &&
+    (!explicitSelection || (Array.isArray(vendorIds) && vendorIds.length > 0));
 
-    if (search && search.trim()) {
-      const term = `%${search.trim()}%`;
-      whereClauses.push("(c.display_name LIKE ? OR c.primary_email LIKE ?)");
-      params.push(term, term);
+  let customerRows = [];
+  if (includeCustomers) {
+    if (audienceMode === "all") {
+      const whereClauses = [
+        "c.primary_email IS NOT NULL",
+        "TRIM(c.primary_email) <> ''",
+      ];
+      const params = [];
+
+      if (search && search.trim()) {
+        const term = `%${search.trim()}%`;
+        whereClauses.push("(c.display_name LIKE ? OR c.primary_email LIKE ? OR s.domain_name LIKE ?)");
+        params.push(term, term, term);
+      }
+
+      if (Array.isArray(customerIds) && customerIds.length > 0) {
+        const placeholders = customerIds.map(() => "?").join(", ");
+        whereClauses.push(`c.customer_id IN (${placeholders})`);
+        params.push(...customerIds);
+      }
+
+      if (Array.isArray(excludedCustomerIds) && excludedCustomerIds.length > 0) {
+        const placeholders = excludedCustomerIds.map(() => "?").join(", ");
+        whereClauses.push(`c.customer_id NOT IN (${placeholders})`);
+        params.push(...excludedCustomerIds);
+      }
+
+      const query = `
+        SELECT
+          c.customer_id,
+          c.display_name AS customer_name,
+          c.primary_email,
+          c.secondary_email,
+          GROUP_CONCAT(DISTINCT NULLIF(TRIM(s.domain_name), '') ORDER BY s.domain_name SEPARATOR ', ') AS domains,
+          GROUP_CONCAT(DISTINCT si.service_name ORDER BY si.service_name SEPARATOR ', ') AS services,
+          COUNT(DISTINCT s.sub_id) AS matching_subscriptions,
+          'customer' AS recipient_type
+        FROM customers c
+        LEFT JOIN subscriptions s ON s.customer_id = c.customer_id
+        LEFT JOIN subscription_items si ON si.sub_id = s.sub_id
+        WHERE ${whereClauses.join(" AND ")}
+        GROUP BY c.customer_id, c.display_name, c.primary_email, c.secondary_email
+        ORDER BY c.display_name ASC
+      `;
+      const [rows] = await appDB.query(query, params);
+      customerRows = rows;
+    } else {
+      const { whereSql, params } = buildAudienceWhere(filters);
+
+      const query = `
+        SELECT
+          c.customer_id,
+          c.display_name AS customer_name,
+          c.primary_email,
+          c.secondary_email,
+          GROUP_CONCAT(DISTINCT NULLIF(TRIM(s.domain_name), '') ORDER BY s.domain_name SEPARATOR ', ') AS domains,
+          GROUP_CONCAT(DISTINCT si.service_name ORDER BY si.service_name SEPARATOR ', ') AS services,
+          COUNT(DISTINCT s.sub_id) AS matching_subscriptions,
+          'customer' AS recipient_type
+        FROM subscriptions s
+        JOIN customers c ON s.customer_id = c.customer_id
+        LEFT JOIN subscription_items si ON si.sub_id = s.sub_id
+        WHERE ${whereSql}
+        GROUP BY c.customer_id, c.display_name, c.primary_email, c.secondary_email
+        ORDER BY c.display_name ASC
+      `;
+
+      const [rows] = await appDB.query(query, params);
+      customerRows = rows;
     }
-
-    if (Array.isArray(excludedCustomerIds) && excludedCustomerIds.length > 0) {
-      const placeholders = excludedCustomerIds.map(() => "?").join(", ");
-      whereClauses.push(`c.customer_id NOT IN (${placeholders})`);
-      params.push(...excludedCustomerIds);
-    }
-
-    const query = `
-      SELECT
-        c.customer_id,
-        c.display_name AS customer_name,
-        c.primary_email,
-        c.secondary_email,
-        GROUP_CONCAT(DISTINCT NULLIF(TRIM(s.domain_name), '') ORDER BY s.domain_name SEPARATOR ', ') AS domains,
-        GROUP_CONCAT(DISTINCT si.service_name ORDER BY si.service_name SEPARATOR ', ') AS services,
-        COUNT(DISTINCT s.sub_id) AS matching_subscriptions
-      FROM customers c
-      LEFT JOIN subscriptions s ON s.customer_id = c.customer_id
-      LEFT JOIN subscription_items si ON si.sub_id = s.sub_id
-      WHERE ${whereClauses.join(" AND ")}
-      GROUP BY c.customer_id, c.display_name, c.primary_email, c.secondary_email
-      ORDER BY c.display_name ASC
-    `;
-    const [rows] = await appDB.query(query, params);
-    return rows;
   }
 
-  const { whereSql, params } = buildAudienceWhere(filters);
+  let vendorRows = [];
+  if (includeVendors) {
+    vendorRows = await getBulkVendors({
+      vendorIds,
+      search,
+      excludedVendorIds,
+    });
+  }
 
-  const query = `
-    SELECT
-      c.customer_id,
-      c.display_name AS customer_name,
-      c.primary_email,
-      c.secondary_email,
-      GROUP_CONCAT(DISTINCT NULLIF(TRIM(s.domain_name), '') ORDER BY s.domain_name SEPARATOR ', ') AS domains,
-      GROUP_CONCAT(DISTINCT si.service_name ORDER BY si.service_name SEPARATOR ', ') AS services,
-      COUNT(DISTINCT s.sub_id) AS matching_subscriptions
-    FROM subscriptions s
-    JOIN customers c ON s.customer_id = c.customer_id
-    LEFT JOIN subscription_items si ON si.sub_id = s.sub_id
-    WHERE ${whereSql}
-    GROUP BY c.customer_id, c.display_name, c.primary_email, c.secondary_email
-    ORDER BY c.display_name ASC
-  `;
-
-  const [rows] = await appDB.query(query, params);
-  return rows;
+  return [...customerRows, ...vendorRows];
 }
 
 export async function getDistinctSubscribedServices() {

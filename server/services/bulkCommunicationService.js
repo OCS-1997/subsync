@@ -1,6 +1,8 @@
 import {
   getBulkAudience,
   getDistinctSubscribedServices,
+  getAllActiveVendorsForFilter,
+  getAllActiveCustomersForFilter,
   createCampaign,
   updateCampaignStatus,
   logCampaignRecipient,
@@ -21,9 +23,15 @@ export async function previewAudienceService(filters = {}) {
 }
 
 export async function getFilterOptionsService() {
-  const services = await getDistinctSubscribedServices();
+  const [services, vendors, customers] = await Promise.all([
+    getDistinctSubscribedServices(),
+    getAllActiveVendorsForFilter(),
+    getAllActiveCustomersForFilter(),
+  ]);
   return {
     services,
+    vendors,
+    customers,
     statuses: ["Active", "Soon Expiring", "Expired", "Renewed"],
   };
 }
@@ -80,7 +88,7 @@ async function processCampaignInBackground(campaignId, recipients, subject, body
               subject: renderedSubject,
               html: renderedHtml,
               logMeta: {
-                customer_id: recipient.customer_id,
+                customer_id: recipient.recipient_type === "vendor" ? null : recipient.customer_id,
                 template_key: `bulk_campaign_${campaignId}`,
                 source: "bulk_communication",
               },
