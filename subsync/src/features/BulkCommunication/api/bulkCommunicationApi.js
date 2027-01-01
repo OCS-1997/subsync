@@ -29,3 +29,8 @@ export const getBulkCampaignDetails = async (campaignId) => {
   const { data } = await axiosInstance.get(`/bulk-communication/campaigns/${campaignId}`);
   return data;
 };
+
+export const resendFailedBulkCampaign = async (campaignId) => {
+  const { data } = await axiosInstance.post(`/bulk-communication/campaigns/${campaignId}/resend-failed`);
+  return data;
+};

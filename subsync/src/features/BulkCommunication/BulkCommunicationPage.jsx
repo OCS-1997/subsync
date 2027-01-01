@@ -9,6 +9,7 @@ import {
   sendTestBulkEmail,
   sendBulkCampaign,
   listBulkCampaigns,
+  resendFailedBulkCampaign,
 } from "./api/bulkCommunicationApi";
 
 const STEPS = [
@@ -52,6 +53,7 @@ export default function BulkCommunicationPage() {
   // History state
   const [campaigns, setCampaigns] = useState([]);
   const [loadingCampaigns, setLoadingCampaigns] = useState(false);
+  const [resendingCampaignId, setResendingCampaignId] = useState(null);
 
   useEffect(() => {
     getBulkFilterOptions()
@@ -105,6 +107,19 @@ export default function BulkCommunicationPage() {
       fetchCampaigns();
     }
   }, [view, fetchCampaigns]);
+
+  const handleResendFailed = async (campaignId) => {
+    setResendingCampaignId(campaignId);
+    try {
+      const res = await resendFailedBulkCampaign(campaignId);
+      toast.success(res.message || "Retrying failed recipients...");
+      await fetchCampaigns();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to resend failed recipients");
+    } finally {
+      setResendingCampaignId(null);
+    }
+  };
 
   const getRecipientKey = (r) =>
     r.recipient_type === "vendor"
@@ -1088,7 +1103,8 @@ export default function BulkCommunicationPage() {
                       <th className="py-2.5 pr-4">Sent / Failed</th>
                       <th className="py-2.5 pr-4">Status</th>
                       <th className="py-2.5 pr-4">By</th>
-                      <th className="py-2.5">Date</th>
+                      <th className="py-2.5 pr-4">Date</th>
+                      <th className="py-2.5 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -1106,8 +1122,25 @@ export default function BulkCommunicationPage() {
                           </span>
                         </td>
                         <td className="py-3 pr-4 text-xs text-gray-500">{c.created_by}</td>
-                        <td className="py-3 text-xs text-gray-500">
+                        <td className="py-3 pr-4 text-xs text-gray-500">
                           {new Date(c.created_at).toLocaleString()}
+                        </td>
+                        <td className="py-3 text-right">
+                          {c.status !== "sending" && (c.failed_count > 0 || c.status === "failed") && (
+                            <button
+                              type="button"
+                              onClick={() => handleResendFailed(c.campaign_id)}
+                              disabled={resendingCampaignId === c.campaign_id}
+                              className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-full border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50"
+                            >
+                              {resendingCampaignId === c.campaign_id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <RefreshCw className="w-3.5 h-3.5" />
+                              )}
+                              Resend Failed
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}

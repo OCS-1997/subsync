@@ -15,6 +15,7 @@ import { createBackupWorker } from './workers/backupWorker.js';
 import { createScheduledTaskWorker } from './workers/scheduledTaskWorker.js';
 import { createWebhookWorker } from './workers/webhookWorker.js';
 import { createCrmEventWorker } from './workers/crmEventWorker.js';
+import { createBulkCommunicationWorker } from './workers/bulkCommunicationWorker.js';
 import { closeQueues } from './queues/queueConfig.js';
 import { syncAllBackupSchedules } from './services/backupService.js';
 import { setupCronJobs } from './cron/reconciliationCron.js';
@@ -153,6 +154,7 @@ let backupWorker = null;
 let scheduledTaskWorker = null;
 let webhookWorker = null;
 let crmEventWorker = null;
+let bulkCommunicationWorker = null;
 try {
     crmEventWorker = createCrmEventWorker();
     console.log('BOP Event worker started successfully'.bgGreen.white);
@@ -188,6 +190,13 @@ try {
     syncAllBackupSchedules();
 } catch (error) {
     console.error('Failed to start backup worker:'.bgRed.white, error);
+}
+
+try {
+    bulkCommunicationWorker = createBulkCommunicationWorker();
+    console.log('Bulk communication worker started successfully'.bgGreen.white);
+} catch (error) {
+    console.error('Failed to start bulk communication worker:'.bgRed.white, error);
 }
 
 // Setup cron jobs
@@ -247,6 +256,9 @@ process.on('SIGTERM', async () => {
     if (crmEventWorker) {
         await crmEventWorker.close();
     }
+    if (bulkCommunicationWorker) {
+        await bulkCommunicationWorker.close();
+    }
     await closeQueues();
     server.close(() => {
         console.log('Server closed');
@@ -267,6 +279,9 @@ process.on('SIGINT', async () => {
     }
     if (crmEventWorker) {
         await crmEventWorker.close();
+    }
+    if (bulkCommunicationWorker) {
+        await bulkCommunicationWorker.close();
     }
     await closeQueues();
     server.close(() => {

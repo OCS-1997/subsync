@@ -343,3 +343,79 @@ export async function getCampaignDetails(campaignId) {
 
   return { campaign, recipients };
 }
+
+export async function getCampaignById(campaignId) {
+  const [[campaign]] = await appDB.query(
+    `SELECT * FROM bulk_campaigns WHERE campaign_id = ?`,
+    [campaignId]
+  );
+  return campaign || null;
+}
+
+export async function getProcessedCampaignEmails(campaignId) {
+  const [rows] = await appDB.query(
+    `SELECT LOWER(TRIM(email)) AS email FROM bulk_campaign_recipients WHERE campaign_id = ?`,
+    [campaignId]
+  );
+  return new Set((rows || []).map((r) => r.email).filter(Boolean));
+}
+
+export async function getFailedCampaignRecipients(campaignId) {
+  const [rows] = await appDB.query(
+    `SELECT r.id, r.campaign_id, r.customer_id, r.email AS primary_email, r.status, r.error_message,
+            COALESCE(c.display_name, v.vendor_name, 'Customer') AS customer_name,
+            CASE WHEN v.vendor_id IS NOT NULL AND c.customer_id IS NULL THEN 'vendor' ELSE 'customer' END AS recipient_type
+     FROM bulk_campaign_recipients r
+     LEFT JOIN customers c ON c.customer_id = r.customer_id
+     LEFT JOIN vendors v ON v.vendor_id = r.customer_id
+     WHERE r.campaign_id = ? AND r.status = 'failed'
+     ORDER BY r.id ASC`,
+    [campaignId]
+  );
+
+  if (rows.length > 0) {
+    return rows;
+  }
+
+  // Fallback for campaigns sent before sent/failed status tracking was fixed:
+  // check email_logs for failed deliveries tied to this campaign
+  const [logRows] = await appDB.query(
+    `SELECT NULL AS id, ? AS campaign_id, el.customer_id, el.recipient_email AS primary_email,
+            'failed' AS status, el.error AS error_message,
+            COALESCE(c.display_name, 'Customer') AS customer_name,
+            'customer' AS recipient_type
+     FROM email_logs el
+     LEFT JOIN customers c ON c.customer_id = el.customer_id
+     WHERE el.template_key = ? AND el.source = 'bulk_communication' AND el.status = 'failed'
+     ORDER BY el.id ASC`,
+    [campaignId, `bulk_campaign_${campaignId}`]
+  );
+
+  return logRows;
+}
+
+export async function updateCampaignRecipientStatus({ id, status, errorMessage = null }) {
+  await appDB.query(
+    `UPDATE bulk_campaign_recipients
+     SET status = ?, error_message = ?, sent_at = NOW()
+     WHERE id = ?`,
+    [status, errorMessage, id]
+  );
+}
+
+export async function recalculateCampaignStats(campaignId) {
+  await appDB.query(
+    `UPDATE bulk_campaigns
+     SET sent_count = (SELECT COUNT(*) FROM bulk_campaign_recipients WHERE campaign_id = ? AND status = 'sent'),
+         failed_count = (SELECT COUNT(*) FROM bulk_campaign_recipients WHERE campaign_id = ? AND status = 'failed'),
+         status = CASE
+           WHEN (SELECT COUNT(*) FROM bulk_campaign_recipients WHERE campaign_id = ? AND status = 'sent') = 0
+            AND (SELECT COUNT(*) FROM bulk_campaign_recipients WHERE campaign_id = ? AND status = 'failed') > 0
+           THEN 'failed'
+           ELSE 'completed'
+         END,
+         completed_at = NOW()
+     WHERE campaign_id = ?`,
+    [campaignId, campaignId, campaignId, campaignId, campaignId]
+  );
+}

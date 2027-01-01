@@ -97,7 +97,7 @@ import { getSubscriptionsController, createSubscription, getSubscriptionByIdCont
 import { renewSubscriptionController, previewRenewalEmailController, archiveSubscriptionController, unarchiveSubscriptionController, enqueueRemindersController } from '../controllers/subscriptionReminderController.js';
 import { listReminderPoliciesController, getReminderPolicyController, createReminderPolicyController, updateReminderPolicyController, deleteReminderPolicyController } from '../controllers/reminderPolicyController.js';
 import { listEmailTemplatesController, getEmailTemplateController, upsertEmailTemplateController, updateEmailTemplateController, deleteEmailTemplateController, previewEmailTemplateController } from '../controllers/emailTemplateController.js';
-import { getFilterOptionsController, previewAudienceController, sendTestBulkEmailController, sendBulkCampaignController, listCampaignsController, getCampaignDetailsController } from '../controllers/bulkCommunicationController.js';
+import { getFilterOptionsController, previewAudienceController, sendTestBulkEmailController, sendBulkCampaignController, listCampaignsController, getCampaignDetailsController, resendFailedCampaignController } from '../controllers/bulkCommunicationController.js';
 import { listNotificationLogsController, getNotificationLogController } from '../controllers/notificationLogController.js';
 import { listEmailLogsController, getEmailLogController, resendEmailLogController } from '../controllers/emailLogController.js';
 import { getAllTaxes, getTaxByIdController, createTax, editTax, deleteTax, getDefaultTaxPref, setDefaultTaxPref, getAllActiveTaxRates, getAllTaxGroupsController, getTaxGroupByIdController, createTaxGroupController, updateTaxGroupController, deleteTaxGroupController, getDefaultTaxPreferencesController, setDefaultTaxPreferencesController } from '../controllers/taxController.js';
@@ -941,6 +941,7 @@ router.post('/bulk-communication/test', isAuthenticated, authorize(PERMISSIONS.B
 router.post('/bulk-communication/send', isAuthenticated, authorize(PERMISSIONS.BULK_COMMUNICATION_SEND), sendBulkCampaignController);
 router.get('/bulk-communication/campaigns', isAuthenticated, authorize(PERMISSIONS.BULK_COMMUNICATION_VIEW), listCampaignsController);
 router.get('/bulk-communication/campaigns/:id', isAuthenticated, authorize(PERMISSIONS.BULK_COMMUNICATION_VIEW), getCampaignDetailsController);
+router.post('/bulk-communication/campaigns/:id/resend-failed', isAuthenticated, authorize(PERMISSIONS.BULK_COMMUNICATION_SEND), resendFailedCampaignController);
 
 // Customer Visit Report (CVR) Module
 router.get('/cvr/visits', isAuthenticated, authorize([PERMISSIONS.CVR_VIEW]), getVisitsController);

@@ -51,6 +51,7 @@ export const QUEUE_NAMES = {
     SCHEDULED_TASKS: 'scheduledTasks',
     WEBHOOK_DELIVERY: 'webhookDelivery',
     CRM_EVENTS: 'crmEvents',
+    BULK_COMMUNICATION: 'bulkCommunication',
 };
 
 // Create queues
@@ -157,6 +158,20 @@ export const crmEventsQueue = new Queue(QUEUE_NAMES.CRM_EVENTS, {
     },
 });
 
+export const bulkCommunicationQueue = new Queue(QUEUE_NAMES.BULK_COMMUNICATION, {
+    connection: redisConnection,
+    defaultJobOptions: {
+        attempts: 1,
+        removeOnComplete: {
+            age: 7 * 24 * 3600,
+            count: 500,
+        },
+        removeOnFail: {
+            age: 30 * 24 * 3600,
+        },
+    },
+});
+
 // Queue events for monitoring
 export const subscriptionRemindersQueueEvents = new QueueEvents(QUEUE_NAMES.SUBSCRIPTION_REMINDERS, {
     connection: redisConnection,
@@ -178,6 +193,8 @@ export function getQueueByName(queueName) {
             return webhookDeliveryQueue;
         case QUEUE_NAMES.CRM_EVENTS:
             return crmEventsQueue;
+        case QUEUE_NAMES.BULK_COMMUNICATION:
+            return bulkCommunicationQueue;
         default:
             throw new Error(`Unknown queue name: ${queueName}`);
     }
@@ -192,6 +209,7 @@ export async function closeQueues() {
         scheduledTasksQueue.close(),
         webhookDeliveryQueue.close(),
         crmEventsQueue.close(),
+        bulkCommunicationQueue.close(),
         subscriptionRemindersQueueEvents.close(),
         redisClient.quit(),
     ]);

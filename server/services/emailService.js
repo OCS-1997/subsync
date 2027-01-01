@@ -63,10 +63,11 @@ const cleanEnv = (val, defaultValue = '') => {
     return val.split('#')[0].trim();
 };
 
-// Initialize email provider based on env
-let emailProvider = null;
+// Initialize email providers based on env (supports separate transactional & bulk providers)
 const EMAIL_PROVIDER = cleanEnv(process.env.EMAIL_PROVIDER, 'sendgrid');
+const BULK_EMAIL_PROVIDER = cleanEnv(process.env.BULK_EMAIL_PROVIDER, EMAIL_PROVIDER);
 
+let emailProvider = null;
 if (EMAIL_PROVIDER === 'sendgrid') {
     const sgApiKey = cleanEnv(process.env.SENDGRID_API_KEY);
     if (sgApiKey) {
@@ -77,6 +78,83 @@ if (EMAIL_PROVIDER === 'sendgrid') {
     }
 } else if (EMAIL_PROVIDER === 'smtp') {
     emailProvider = 'smtp';
+}
+
+// Cache pooled Nodemailer SMTP transporters by config key so connections & auth are reused
+const smtpTransporterPool = new Map();
+
+// Cache inactive user emails for 60s to avoid per-email DB queries during bulk sends
+const INACTIVE_EMAILS_CACHE_TTL_MS = 60 * 1000;
+let cachedInactiveEmails = new Set();
+let inactiveEmailsCachedAt = 0;
+let inactiveEmailsFetchPromise = null;
+
+async function getInactiveEmailsSet() {
+    const now = Date.now();
+    if (now - inactiveEmailsCachedAt < INACTIVE_EMAILS_CACHE_TTL_MS) {
+        return cachedInactiveEmails;
+    }
+    if (!inactiveEmailsFetchPromise) {
+        inactiveEmailsFetchPromise = appDB
+            .query(
+                `SELECT LOWER(TRIM(email)) AS email FROM users WHERE (is_active = 0 OR is_active IS FALSE) AND email IS NOT NULL AND TRIM(email) != ''`
+            )
+            .then(([rows]) => {
+                cachedInactiveEmails = new Set((rows || []).map((r) => r.email).filter(Boolean));
+                inactiveEmailsCachedAt = Date.now();
+                return cachedInactiveEmails;
+            })
+            .finally(() => {
+                inactiveEmailsFetchPromise = null;
+            });
+    }
+    return inactiveEmailsFetchPromise;
+}
+
+export function getActiveEmailProvider({ isBulk = false } = {}) {
+    return isBulk ? BULK_EMAIL_PROVIDER : EMAIL_PROVIDER;
+}
+
+function getOrCreateSmtpTransporter({ isBulk = false } = {}) {
+    const prefix = isBulk && cleanEnv(process.env.BULK_SMTP_HOST) ? 'BULK_SMTP_' : 'SMTP_';
+    const smtpHost = cleanEnv(process.env[`${prefix}HOST`] || process.env.SMTP_HOST);
+    const smtpPort = parseInt(cleanEnv(process.env[`${prefix}PORT`] || process.env.SMTP_PORT, '587'), 10);
+    const smtpSecure = cleanEnv(process.env[`${prefix}SECURE`] ?? process.env.SMTP_SECURE) === 'true';
+    const smtpUser = cleanEnv(process.env[`${prefix}USER`] || process.env.SMTP_USER);
+    const smtpPass = cleanEnv(process.env[`${prefix}PASS`] || process.env.SMTP_PASS);
+    const smtpFrom = cleanEnv(process.env[`${prefix}FROM`] || process.env.SMTP_FROM || smtpUser);
+
+    const maxConnections = parseInt(cleanEnv(process.env.SMTP_MAX_CONNECTIONS, '3'), 10);
+    const maxMessages = parseInt(cleanEnv(process.env.SMTP_MAX_MESSAGES, '100'), 10);
+    const rateDelta = parseInt(cleanEnv(process.env.SMTP_RATE_DELTA_MS, '1000'), 10);
+    const rateLimit = parseInt(cleanEnv(process.env.SMTP_RATE_LIMIT, '3'), 10);
+
+    const cacheKey = `${smtpHost}|${smtpPort}|${smtpSecure}|${smtpUser}|${maxConnections}|${rateLimit}`;
+    if (!smtpTransporterPool.has(cacheKey)) {
+        const transporter = nodemailer.createTransport({
+            host: smtpHost,
+            port: smtpPort,
+            secure: smtpSecure,
+            pool: true,
+            maxConnections,
+            maxMessages,
+            rateDelta,
+            rateLimit,
+            auth: {
+                user: smtpUser,
+                pass: smtpPass,
+            },
+            tls: {
+                rejectUnauthorized: false,
+            },
+        });
+        smtpTransporterPool.set(cacheKey, transporter);
+    }
+
+    return {
+        transporter: smtpTransporterPool.get(cacheKey),
+        smtpFrom,
+    };
 }
 
 /**
@@ -462,7 +540,10 @@ export function buildTemplateContext(subscription, customer, items, runAt, optio
  * @param {Array} emailData.attachments - Array of attachment objects { filename, content, type, disposition, content_id (SendGrid) / cid (Nodemailer) }
  * @returns {Promise<{success: boolean, providerId: string|null, error: string|null}>}
  */
-export async function sendEmail({ to, subject, html, attachment_url = null, attachments = [], logMeta = {} }) {
+export async function sendEmail({ to, subject, html, attachment_url = null, attachments = [], logMeta = {}, isBulk = false }) {
+    const useBulkProvider = Boolean(isBulk || logMeta?.source === 'bulk_communication');
+    const activeProvider = useBulkProvider ? BULK_EMAIL_PROVIDER : EMAIL_PROVIDER;
+
     const rawRecipients = Array.isArray(to)
         ? to.flatMap(t => typeof t === 'string' ? t.split(',') : [t]).map(e => typeof e === 'string' ? e.split('#')[0].trim() : e).filter(Boolean)
         : (typeof to === 'string' ? to.split(',').map(e => e.split('#')[0].trim()).filter(Boolean) : []);
@@ -510,7 +591,7 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
         });
     };
 
-    if (!emailProvider) {
+    if (!activeProvider || (activeProvider === 'sendgrid' && !cleanEnv(useBulkProvider ? (process.env.BULK_SENDGRID_API_KEY || process.env.SENDGRID_API_KEY) : process.env.SENDGRID_API_KEY))) {
         await recordLog({ status: 'failed', error: 'Email provider not configured' });
         throw new Error('Email provider not configured');
     }
@@ -524,7 +605,7 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
             (a) => a?.cid === 'ocs-logo' || a?.content_id === 'ocs-logo'
         );
         if (!hasLogoAttachment) {
-            if (emailProvider === 'sendgrid') {
+            if (activeProvider === 'sendgrid') {
                 finalAttachments.push({
                     content: logoBuffer.toString('base64'),
                     filename: 'ocs-logo.png',
@@ -553,14 +634,11 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
         recipients = to.split(',').map(email => email.split('#')[0].trim()).filter(Boolean);
     }
 
-    // Block emails to inactive user accounts
+    // Block emails to inactive user accounts (uses 60s cached set)
     if (recipients.length > 0) {
         try {
-            const [inactiveRows] = await appDB.query(
-                `SELECT LOWER(TRIM(email)) AS email FROM users WHERE (is_active = 0 OR is_active IS FALSE) AND email IS NOT NULL AND TRIM(email) != ''`
-            );
-            if (inactiveRows && inactiveRows.length > 0) {
-                const inactiveEmails = new Set(inactiveRows.map(r => r.email).filter(Boolean));
+            const inactiveEmails = await getInactiveEmailsSet();
+            if (inactiveEmails.size > 0) {
                 const originalCount = recipients.length;
                 recipients = recipients.filter(email => {
                     const cleanEmail = String(email).toLowerCase().trim();
@@ -587,8 +665,15 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
     }
 
     try {
-        if (emailProvider === 'sendgrid') {
-            const sendgridFrom = cleanEnv(process.env.SENDGRID_FROM_EMAIL, 'noreply@ocsindia.net');
+        if (activeProvider === 'sendgrid') {
+            const sgApiKey = cleanEnv(useBulkProvider ? (process.env.BULK_SENDGRID_API_KEY || process.env.SENDGRID_API_KEY) : process.env.SENDGRID_API_KEY);
+            if (sgApiKey) {
+                sgMail.setApiKey(sgApiKey);
+            }
+            const sendgridFrom = cleanEnv(
+                useBulkProvider ? (process.env.BULK_SENDGRID_FROM_EMAIL || process.env.SENDGRID_FROM_EMAIL) : process.env.SENDGRID_FROM_EMAIL,
+                'noreply@ocsindia.net'
+            );
             const msg = {
                 to: recipients,
                 from: {
@@ -618,26 +703,8 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
                 providerId,
                 error: null,
             };
-        } else if (emailProvider === 'smtp') {
-            const smtpHost = cleanEnv(process.env.SMTP_HOST);
-            const smtpPort = parseInt(cleanEnv(process.env.SMTP_PORT, '587'), 10);
-            const smtpSecure = cleanEnv(process.env.SMTP_SECURE) === 'true';
-            const smtpUser = cleanEnv(process.env.SMTP_USER);
-            const smtpPass = cleanEnv(process.env.SMTP_PASS);
-            const smtpFrom = cleanEnv(process.env.SMTP_FROM || process.env.SMTP_USER);
-
-            const transporter = nodemailer.createTransport({
-                host: smtpHost,
-                port: smtpPort,
-                secure: smtpSecure,
-                auth: {
-                    user: smtpUser,
-                    pass: smtpPass,
-                },
-                tls: {
-                    rejectUnauthorized: false
-                }
-            });
+        } else if (activeProvider === 'smtp') {
+            const { transporter, smtpFrom } = getOrCreateSmtpTransporter({ isBulk: useBulkProvider });
 
             const mailOptions = {
                 from: `"Online Consultancy Services (OCS)" <${smtpFrom}>`,
@@ -664,24 +731,22 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
                 error: null,
             };
         } else {
-            throw new Error(`Unknown email provider: ${EMAIL_PROVIDER}`);
+            throw new Error(`Unknown email provider: ${activeProvider}`);
         }
     } catch (error) {
         console.error('Error sending email:', error);
 
         let errorMessage = error.message || 'Unknown error';
+        const statusCode = error.response?.statusCode || error.response?.status || error.responseCode || null;
 
         // Handle specific error cases
-        if (error.response) {
-            const statusCode = error.response.statusCode || error.response.status;
-
-            // 4xx errors are permanent failures
-            if (statusCode >= 400 && statusCode < 500) {
-                errorMessage = `Permanent failure (${statusCode}): ${error.message}`;
-            } else if (statusCode === 429) {
-                // 429 is rate limiting
-                const retryAfter = error.response.headers['retry-after'] || 60;
+        if (error.response && typeof error.response === 'object') {
+            // 4xx errors are permanent failures (except 429 rate limit)
+            if (statusCode === 429) {
+                const retryAfter = error.response.headers?.['retry-after'] || 60;
                 errorMessage = `Rate limited. Retry after ${retryAfter} seconds`;
+            } else if (statusCode >= 400 && statusCode < 500) {
+                errorMessage = `Permanent failure (${statusCode}): ${error.message}`;
             }
         }
 
@@ -695,6 +760,7 @@ export async function sendEmail({ to, subject, html, attachment_url = null, atta
             success: false,
             providerId: null,
             error: errorMessage,
+            errorCode: statusCode || error.code || null,
         };
     }
 }

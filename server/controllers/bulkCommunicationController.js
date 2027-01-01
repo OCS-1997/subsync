@@ -3,6 +3,7 @@ import {
   getFilterOptionsService,
   sendTestBulkEmailService,
   startBulkCampaignService,
+  resendFailedCampaignService,
 } from "../services/bulkCommunicationService.js";
 import { listCampaigns, getCampaignDetails } from "../models/bulkCommunicationModel.js";
 
@@ -90,5 +91,23 @@ export async function getCampaignDetailsController(req, res) {
   } catch (error) {
     console.error("getCampaignDetailsController error:", error);
     return res.status(500).json({ success: false, message: error.message || "Failed to load campaign details" });
+  }
+}
+
+export async function resendFailedCampaignController(req, res) {
+  try {
+    const { id } = req.params;
+    const result = await resendFailedCampaignService(id);
+    return res.status(202).json({
+      success: true,
+      message: `Retrying ${result.retryCount} failed recipient(s) for campaign ${id}.`,
+      ...result,
+    });
+  } catch (error) {
+    console.error("resendFailedCampaignController error:", error);
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || "Failed to resend failed recipients",
+    });
   }
 }
