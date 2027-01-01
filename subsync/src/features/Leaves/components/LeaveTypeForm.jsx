@@ -1,26 +1,32 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Save, Loader2, Info } from 'lucide-react';
+import { Save, Loader2, ShieldCheck, X } from 'lucide-react';
 import leavesService from '../leavesService';
 import { toast } from '@/utils/toast';
 
-const LeaveTypeForm = ({ type = null, onSuccess }) => {
+const getInitialLeaveTypeState = (type) => ({
+    name: type?.name || '',
+    code: type?.code || '',
+    description: type?.description || '',
+    total_days_per_year: type?.total_days_per_year ?? 12,
+    unit: type?.unit || 'days',
+    is_encashable: type?.is_encashable === 1,
+    max_carry_forward: type?.max_carry_forward ?? 0,
+    min_service_months: type?.min_service_months ?? 0
+});
+
+const LeaveTypeForm = ({ type = null, onSuccess, onCancel }) => {
     const [isLoading, setIsLoading] = useState(false);
-    const [formData, setFormData] = useState({
-        name: type?.name || '',
-        code: type?.code || '',
-        description: type?.description || '',
-        total_days_per_year: type?.total_days_per_year || 12,
-        unit: type?.unit || 'days',
-        is_encashable: type?.is_encashable === 1,
-        max_carry_forward: type?.max_carry_forward || 0,
-        min_service_months: type?.min_service_months || 0
-    });
+    const [formData, setFormData] = useState(() => getInitialLeaveTypeState(type));
+
+    useEffect(() => {
+        setFormData(getInitialLeaveTypeState(type));
+    }, [type]);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -36,16 +42,7 @@ const LeaveTypeForm = ({ type = null, onSuccess }) => {
             } else {
                 await leavesService.createLeaveType(data);
                 toast.success("New leave type created");
-                setFormData({
-                    name: '',
-                    code: '',
-                    description: '',
-                    total_days_per_year: 12,
-                    unit: 'days',
-                    is_encashable: false,
-                    max_carry_forward: 0,
-                    min_service_months: 0
-                });
+                setFormData(getInitialLeaveTypeState(null));
             }
             if (onSuccess) onSuccess();
         } catch (error) {
@@ -56,105 +53,153 @@ const LeaveTypeForm = ({ type = null, onSuccess }) => {
     };
 
     return (
-        <Card className="rounded-[2rem] border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden bg-white dark:bg-slate-900">
-            <CardHeader className="p-6 border-b border-slate-100 dark:border-slate-800">
-                <CardTitle className="text-sm font-black uppercase tracking-widest text-slate-900 dark:text-white flex items-center gap-2">
-                    <Info className="w-4 h-4 text-blue-500" />
-                    {type ? 'Edit Leave Type' : 'Create Leave Type'}
-                </CardTitle>
+        <Card className="rounded-3xl border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden bg-white dark:bg-slate-900">
+            <CardHeader className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 flex flex-row items-center justify-between space-y-0">
+                <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                        <ShieldCheck className="w-4 h-4" />
+                    </div>
+                    <div>
+                        <CardTitle className="text-xs font-black uppercase tracking-widest text-slate-900 dark:text-white">
+                            {type ? 'Edit Leave Type' : 'Create Leave Type'}
+                        </CardTitle>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                            Define annual quota, unit & carry-forward rules
+                        </p>
+                    </div>
+                </div>
+                {onCancel && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={onCancel}
+                        className="h-8 w-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                    >
+                        <X className="w-4 h-4" />
+                    </Button>
+                )}
             </CardHeader>
             <CardContent className="p-6">
                 <form onSubmit={handleSubmit} className="space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                            <Label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Name</Label>
-                            <Input 
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                        <div className="sm:col-span-2 space-y-1.5">
+                            <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                                Name
+                            </Label>
+                            <Input
                                 value={formData.name}
                                 onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                                placeholder="Sick Leave"
+                                placeholder="e.g. Sick Leave"
                                 required
-                                className="h-10 rounded-lg border-slate-200 dark:border-slate-800 dark:bg-slate-950 font-bold"
+                                className="h-10 rounded-xl border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 font-semibold focus:bg-white dark:focus:bg-slate-900 transition-colors"
                             />
                         </div>
-                        <div className="space-y-2">
-                            <Label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Code</Label>
-                            <Input 
+                        <div className="space-y-1.5">
+                            <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                                Code
+                            </Label>
+                            <Input
                                 value={formData.code}
                                 onChange={(e) => setFormData(prev => ({ ...prev, code: e.target.value.toUpperCase() }))}
                                 placeholder="SL"
                                 required
-                                className="h-10 rounded-lg border-slate-200 dark:border-slate-800 dark:bg-slate-950 font-bold"
+                                className="h-10 rounded-xl border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 font-bold uppercase focus:bg-white dark:focus:bg-slate-900 transition-colors"
                             />
                         </div>
                     </div>
 
-                    <div className="space-y-2">
-                        <Label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Description</Label>
-                        <Textarea 
+                    <div className="space-y-1.5">
+                        <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                            Description
+                        </Label>
+                        <Textarea
                             value={formData.description}
                             onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
-                            className="rounded-xl border-slate-200 dark:border-slate-800 dark:bg-slate-950 font-medium h-20"
+                            placeholder="Optional policy description..."
+                            className="rounded-xl border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 font-medium min-h-[72px] resize-none focus:bg-white dark:focus:bg-slate-900 transition-colors"
                         />
                     </div>
 
                     <div className="grid grid-cols-3 gap-3">
-                        <div className="space-y-2">
-                            <Label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Unit</Label>
+                        <div className="space-y-1.5">
+                            <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                                Unit
+                            </Label>
                             <select
                                 value={formData.unit}
                                 onChange={(e) => setFormData(prev => ({ ...prev, unit: e.target.value }))}
-                                className="h-10 w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 font-bold text-xs"
+                                className="h-10 w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 px-3 font-semibold text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
                             >
                                 <option value="days">Days</option>
                                 <option value="hours">Hours</option>
                             </select>
                         </div>
-                        <div className="space-y-2">
-                            <Label className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                                {formData.unit === 'hours' ? 'Hours / Year' : 'Days / Year'}
+                        <div className="space-y-1.5">
+                            <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                                {formData.unit === 'hours' ? 'Hours / Yr' : 'Days / Yr'}
                             </Label>
-                            <Input 
+                            <Input
                                 type="number"
                                 value={formData.total_days_per_year}
                                 onChange={(e) => setFormData(prev => ({ ...prev, total_days_per_year: e.target.value }))}
                                 required
-                                className="h-10 rounded-lg border-slate-200 dark:border-slate-800 dark:bg-slate-950 font-bold"
+                                className="h-10 rounded-xl border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 font-semibold focus:bg-white dark:focus:bg-slate-900 transition-colors"
                             />
                         </div>
-                        <div className="space-y-2">
-                            <Label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Max Carry Forward</Label>
-                            <Input 
+                        <div className="space-y-1.5">
+                            <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                                Carry Fwd
+                            </Label>
+                            <Input
                                 type="number"
                                 value={formData.max_carry_forward}
                                 onChange={(e) => setFormData(prev => ({ ...prev, max_carry_forward: e.target.value }))}
-                                className="h-10 rounded-lg border-slate-200 dark:border-slate-800 dark:bg-slate-950 font-bold"
+                                className="h-10 rounded-xl border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 font-semibold focus:bg-white dark:focus:bg-slate-900 transition-colors"
                             />
                         </div>
                     </div>
 
-                    <div className="flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center justify-between gap-3 p-3.5 bg-slate-50/80 dark:bg-slate-800/40 rounded-xl border border-slate-200/70 dark:border-slate-800">
                         <div className="space-y-0.5">
-                            <Label className="text-[10px] font-black uppercase tracking-widest text-slate-900 dark:text-white">Encashable</Label>
-                            <p className="text-[9px] text-slate-500 font-bold uppercase tracking-tight">Can unused leaves be paid out?</p>
+                            <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                                Encashable
+                            </Label>
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                Can unused leaves be paid out?
+                            </p>
                         </div>
-                        <Switch 
+                        <Switch
                             checked={formData.is_encashable}
                             onCheckedChange={(checked) => setFormData(prev => ({ ...prev, is_encashable: checked }))}
                         />
                     </div>
 
-                    <Button 
-                        type="submit" 
-                        disabled={isLoading}
-                        className="w-full h-12 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-black uppercase tracking-widest transition-all"
-                    >
-                        {isLoading ? (
-                            <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                        ) : (
-                            <Save className="w-4 h-4 mr-2" />
+                    <div className="flex items-center gap-2.5 pt-2">
+                        {onCancel && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={onCancel}
+                                disabled={isLoading}
+                                className="h-11 px-4 rounded-xl font-bold text-xs uppercase tracking-wider border-slate-200 dark:border-slate-800"
+                            >
+                                Cancel
+                            </Button>
                         )}
-                        {type ? 'Update Leave Type' : 'Save Leave Type'}
-                    </Button>
+                        <Button
+                            type="submit"
+                            disabled={isLoading}
+                            className="flex-1 h-11 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs uppercase tracking-wider shadow-sm transition-all"
+                        >
+                            {isLoading ? (
+                                <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                            ) : (
+                                <Save className="w-4 h-4 mr-2" />
+                            )}
+                            {type ? 'Update Leave Type' : 'Save Leave Type'}
+                        </Button>
+                    </div>
                 </form>
             </CardContent>
         </Card>

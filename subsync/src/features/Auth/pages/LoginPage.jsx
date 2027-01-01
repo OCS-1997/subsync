@@ -24,7 +24,7 @@ import * as LucideIcons from "lucide-react";
 import api from '@/lib/axiosInstance';
 import { toast } from '@/utils/toast';
 import { loginUser } from "../authSlice";
-import { getActiveFestival, getFestivalDateString } from "../../../utils/festivalThemes";
+import { getThemeByKey, getFestivalDateString } from "../../../utils/festivalThemes";
 import SplashScreen from "../components/SplashScreen";
 import Hamster from "@/components/animations/Hamster.jsx";
 import { isPWA, getRememberMe } from "../../../utils/storage";
@@ -48,12 +48,37 @@ function LoginPage() {
   const redirect = searchParams.get('redirect');
   const { error, isLoading, isAuthenticated, user } = useSelector((state) => state.auth);
 
-  // Check for active festival on component mount
+  // Fetch active holiday theme linked from Leaves & Permissions for today's local date
   useEffect(() => {
-    const activeFestival = getActiveFestival();
-    if (activeFestival) {
-      setFestival(activeFestival);
-    }
+    let isMounted = true;
+    const now = new Date();
+    const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    api.get('/public/holiday-theme', { params: { date: localDate } })
+      .then((res) => {
+        if (!isMounted) return;
+        const holiday = res.data?.active ? res.data.holiday : null;
+        if (holiday?.theme_key) {
+          const themeConfig = getThemeByKey(holiday.theme_key);
+          if (themeConfig) {
+            setFestival({
+              ...themeConfig,
+              holidayName: holiday.name,
+              holidayDate: holiday.holiday_date,
+              holidayDescription: holiday.description
+            });
+            return;
+          }
+        }
+        setFestival(null);
+      })
+      .catch(() => {
+        if (isMounted) setFestival(null);
+      });
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   // Dynamic aesthetic quotes fetched securely from server
@@ -91,8 +116,8 @@ function LoginPage() {
   const loginRootRef = useRef(null);
 
   useEffect(() => {
-    return initChristmasTheme(loginRootRef.current);
-  }, []);
+    return initChristmasTheme(loginRootRef.current, festival?.id === 'christmas');
+  }, [festival?.id]);
   
 
   useEffect(() => {

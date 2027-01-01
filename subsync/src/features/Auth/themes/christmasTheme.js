@@ -4,12 +4,8 @@
  * Can be switched off easily by removing the import/call in LoginPage.jsx.
  */
 
-export function isChristmasSeason(date = new Date()) {
-  return date.getMonth() === 11 && date.getDate() >= 20 && date.getDate() <= 26;
-}
-
-export function initChristmasTheme(rootEl) {
-  if (!rootEl || !isChristmasSeason()) return () => {};
+export function initChristmasTheme(rootEl, isActive = false) {
+  if (!rootEl || !isActive) return () => {};
 
   const prefersReducedMotion =
     typeof window !== 'undefined' &&

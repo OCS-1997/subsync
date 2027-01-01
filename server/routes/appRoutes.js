@@ -327,7 +327,8 @@ import {
     updatePermissionSettingsController,
     getAllUserBalancesController,
     adjustUserBalanceController,
-    copyHolidaysNextYearController
+    copyHolidaysNextYearController,
+    getActiveHolidayThemeController
 } from '../controllers/leaveController.js';
 import {
     applyPermissionController,
@@ -353,8 +354,9 @@ router.get('/health', (req, res) => {
     res.status(200).json({ message: 'Server is running' });
 });
 
-// Public Quote for login / branding
+// Public Quote & Holiday Theme for login / branding
 router.get('/public/quote', getPublicQuote);
+router.get('/public/holiday-theme', getActiveHolidayThemeController);
 
 // Login/Logout
 router.post('/login/user', validateLogin);

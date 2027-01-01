@@ -8,6 +8,7 @@ import {
     getUserLeaveBalances,
     initializeBalancesForUser,
     getAllHolidays,
+    getActiveHolidayTheme,
     createLeaveType,
     updateLeaveType,
     deleteLeaveType,
@@ -428,6 +429,23 @@ async function copyHolidaysNextYearController(req, res) {
     }
 }
 
+/**
+ * Public: Get active holiday theme for login screen based on local date
+ */
+async function getActiveHolidayThemeController(req, res) {
+    try {
+        const { date } = req.query;
+        const holiday = await getActiveHolidayTheme(date);
+        res.status(200).json({
+            active: Boolean(holiday),
+            holiday: holiday || null
+        });
+    } catch (error) {
+        console.error("Error in getActiveHolidayThemeController:", error);
+        res.status(500).json({ error: "Failed to fetch active holiday theme" });
+    }
+}
+
 export {
     getLeaveTypesController,
     applyLeaveController,
@@ -447,5 +465,6 @@ export {
     updatePermissionSettingsController,
     getAllUserBalancesController,
     adjustUserBalanceController,
-    copyHolidaysNextYearController
+    copyHolidaysNextYearController,
+    getActiveHolidayThemeController
 };

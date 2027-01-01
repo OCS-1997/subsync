@@ -248,7 +248,7 @@ async function initializeBalancesForUser(userId, year) {
 async function getAllHolidays(year = null) {
     const targetYear = year ? parseInt(year) : new Date().getFullYear();
     let query = `
-        SELECT id, name, description, is_optional, is_active, is_recurring, holiday_date,
+        SELECT id, name, description, is_optional, is_active, is_recurring, theme_key, holiday_date,
         CASE 
             WHEN is_recurring = 1 THEN STR_TO_DATE(CONCAT(?, '-', DATE_FORMAT(holiday_date, '%m-%d')), '%Y-%m-%d')
             ELSE holiday_date
@@ -271,19 +271,59 @@ async function getAllHolidays(year = null) {
 }
 
 async function createHoliday(data) {
+    const themeKey = data.theme_key ? String(data.theme_key).trim() : null;
     const [result] = await appDB.query(
-        "INSERT INTO holidays (name, holiday_date, description, is_optional, is_recurring) VALUES (?, ?, ?, ?, ?)",
-        [data.name, formatDateForMySQL(data.holiday_date), data.description, data.is_optional || 0, data.is_recurring ? 1 : 0]
+        "INSERT INTO holidays (name, holiday_date, description, is_optional, is_recurring, theme_key) VALUES (?, ?, ?, ?, ?, ?)",
+        [data.name, formatDateForMySQL(data.holiday_date), data.description, data.is_optional || 0, data.is_recurring ? 1 : 0, themeKey || null]
     );
     return result.insertId;
 }
 
 async function updateHoliday(id, data) {
+    const themeKey = data.theme_key ? String(data.theme_key).trim() : null;
     const [result] = await appDB.query(
-        "UPDATE holidays SET name = ?, holiday_date = ?, description = ?, is_optional = ?, is_recurring = ? WHERE id = ?",
-        [data.name, formatDateForMySQL(data.holiday_date), data.description, data.is_optional || 0, data.is_recurring ? 1 : 0, id]
+        "UPDATE holidays SET name = ?, holiday_date = ?, description = ?, is_optional = ?, is_recurring = ?, theme_key = ? WHERE id = ?",
+        [data.name, formatDateForMySQL(data.holiday_date), data.description, data.is_optional || 0, data.is_recurring ? 1 : 0, themeKey || null, id]
     );
     return result.affectedRows > 0;
+}
+
+async function getActiveHolidayTheme(dateStr = null) {
+    const now = new Date();
+    const fallbackDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const targetDate = (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) ? dateStr : fallbackDate;
+    const targetYear = targetDate.slice(0, 4);
+    const targetMmDd = targetDate.slice(5, 10);
+
+    const [rows] = await appDB.query(
+        `SELECT id, name, description, is_optional, is_recurring, theme_key,
+            DATE_FORMAT(
+                CASE
+                    WHEN is_recurring = 1 THEN STR_TO_DATE(CONCAT(?, '-', DATE_FORMAT(holiday_date, '%m-%d')), '%Y-%m-%d')
+                    ELSE holiday_date
+                END,
+                '%Y-%m-%d'
+            ) AS effective_holiday_date
+         FROM holidays
+         WHERE is_active = 1
+           AND theme_key IS NOT NULL
+           AND theme_key != ''
+           AND (
+               (is_recurring = 1 AND DATE_FORMAT(holiday_date, '%m-%d') = ?)
+               OR
+               (is_recurring = 0 AND DATE_FORMAT(holiday_date, '%Y-%m-%d') = ?)
+           )
+         ORDER BY is_optional ASC, id ASC
+         LIMIT 1`,
+        [targetYear, targetMmDd, targetDate]
+    );
+
+    if (!rows || rows.length === 0) return null;
+    const row = rows[0];
+    return {
+        ...row,
+        holiday_date: row.effective_holiday_date || targetDate
+    };
 }
 
 async function copyHolidaysToNextYear(fromYear, toYear) {
@@ -300,8 +340,8 @@ async function copyHolidaysToNextYear(fromYear, toYear) {
         const newDate = `${toYear}-${m}-${day}`;
         try {
             await appDB.query(
-                "INSERT IGNORE INTO holidays (name, holiday_date, description, is_optional, is_recurring) VALUES (?, ?, ?, ?, 0)",
-                [hol.name, newDate, hol.description, hol.is_optional]
+                "INSERT IGNORE INTO holidays (name, holiday_date, description, is_optional, is_recurring, theme_key) VALUES (?, ?, ?, ?, 0, ?)",
+                [hol.name, newDate, hol.description, hol.is_optional, hol.theme_key || null]
             );
             count++;
         } catch (e) {
@@ -455,6 +495,7 @@ export {
     getUserLeaveBalances,
     initializeBalancesForUser,
     getAllHolidays,
+    getActiveHolidayTheme,
     createLeaveType,
     updateLeaveType,
     deleteLeaveType,

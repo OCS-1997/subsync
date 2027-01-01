@@ -19,6 +19,7 @@ import BalanceAdjustmentModal from '../components/BalanceAdjustmentModal';
 import EmployeeBalanceCard from '../components/EmployeeBalanceCard';
 import EmployeeBalanceDetailsModal from '../components/EmployeeBalanceDetailsModal';
 import { toast } from '@/utils/toast';
+import { getThemeByKey } from '@/utils/festivalThemes';
 import { format } from 'date-fns';
 import { PERMISSIONS } from '@/constants/permissions';
 
@@ -329,6 +330,7 @@ const AdminLeavesPage = () => {
                             {(isAddingType || editingType) ? (
                                 <LeaveTypeForm 
                                     type={editingType} 
+                                    onCancel={() => { setEditingType(null); setIsAddingType(false); }}
                                     onSuccess={() => { fetchData(); setEditingType(null); setIsAddingType(false); }} 
                                 />
                             ) : (
@@ -352,81 +354,143 @@ const AdminLeavesPage = () => {
                 <TabsContent value="holidays" className="space-y-6">
                     <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                         <div>
-                            <h2 className="text-lg font-black uppercase text-slate-900 dark:text-white tracking-tight">Company Holiday Schedule</h2>
-                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Public & company paid holidays calendar</p>
+                            <h2 className="text-base font-bold text-slate-900 dark:text-white">Company Holiday Schedule</h2>
+                            <p className="text-xs text-slate-500 font-medium">Manage public holidays, annual recurrence, and linked login screen themes</p>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 flex-wrap">
                             <Button 
                                 variant="outline"
                                 onClick={handleCopyHolidaysToNextYear}
-                                className="rounded-xl font-black uppercase tracking-widest text-[10px] h-10 border-slate-200 dark:border-slate-800"
+                                className="rounded-xl font-semibold text-xs h-10 border-slate-200 dark:border-slate-800"
                             >
                                 <Copy className="w-3.5 h-3.5 mr-2 text-purple-600" />
                                 Copy to Next Year
                             </Button>
                             <Button 
                                 onClick={() => { setIsAddingHoliday(true); setEditingHoliday(null); }}
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black uppercase tracking-widest text-[10px] h-10 px-6 shadow-md"
+                                className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold text-xs h-10 px-5 shadow-xs"
                             >
-                                <Plus className="w-4 h-4 mr-2" />
+                                <Plus className="w-4 h-4 mr-1.5" />
                                 Add Holiday
                             </Button>
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                        <div className="lg:col-span-2">
-                             <Card className="rounded-[2.5rem] border-slate-200 dark:border-slate-800 shadow-md overflow-hidden bg-white dark:bg-slate-900">
-                                <CardHeader className="bg-slate-50/50 dark:bg-slate-800/50 p-6 border-b border-slate-100 dark:border-slate-800">
-                                    <CardTitle className="text-xs font-black uppercase tracking-widest text-slate-900 dark:text-white">Scheduled Holidays</CardTitle>
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                        <div className="lg:col-span-7">
+                             <Card className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden bg-white dark:bg-slate-900">
+                                <CardHeader className="bg-slate-50/70 dark:bg-slate-800/40 px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-row items-center justify-between space-y-0">
+                                    <CardTitle className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                                        Scheduled Holidays ({holidays.length})
+                                    </CardTitle>
                                 </CardHeader>
                                 <CardContent className="p-0">
                                     <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                                        {holidays.map(hol => (
-                                            <div key={hol.id} className="p-6 flex justify-between items-center hover:bg-slate-50/30 transition-all">
-                                                <div>
-                                                    <div className="flex items-center gap-3 flex-wrap">
-                                                        <span className="font-black text-base text-slate-900 dark:text-white uppercase tracking-tight">{hol.name}</span>
-                                                        {hol.is_recurring === 1 && (
-                                                            <Badge className="bg-purple-50 text-purple-600 border-purple-200 text-[9px] font-black uppercase flex items-center gap-1">
-                                                                <Repeat className="w-2.5 h-2.5" /> Annual
-                                                            </Badge>
-                                                        )}
-                                                        {hol.is_optional === 1 ? (
-                                                            <Badge className="bg-amber-50 text-amber-600 border-amber-200 text-[9px] font-black uppercase">Optional</Badge>
-                                                        ) : (
-                                                            <Badge className="bg-emerald-50 text-emerald-600 border-emerald-200 text-[9px] font-black uppercase">Mandatory</Badge>
-                                                        )}
+                                        {holidays.map(hol => {
+                                            const holTheme = hol.theme_key ? getThemeByKey(hol.theme_key) : null;
+                                            const isSelected = editingHoliday?.id === hol.id;
+                                            const holDate = new Date(hol.holiday_date);
+                                            return (
+                                                <div
+                                                    key={hol.id}
+                                                    className={`p-4 sm:px-5 flex justify-between items-center gap-4 transition-colors ${
+                                                        isSelected
+                                                            ? 'bg-indigo-50/60 dark:bg-indigo-950/30'
+                                                            : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/30'
+                                                    }`}
+                                                >
+                                                    <div className="flex items-start gap-3.5 min-w-0">
+                                                        <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 flex flex-col items-center justify-center shrink-0">
+                                                            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-none">
+                                                                {format(holDate, 'MMM')}
+                                                            </span>
+                                                            <span className="text-base font-extrabold text-slate-900 dark:text-white leading-tight">
+                                                                {format(holDate, 'dd')}
+                                                            </span>
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <div className="flex items-center gap-2 flex-wrap">
+                                                                <span className="font-bold text-sm text-slate-900 dark:text-white">
+                                                                    {hol.name}
+                                                                </span>
+                                                                {hol.is_recurring === 1 && (
+                                                                    <Badge className="bg-purple-50 text-purple-700 border-purple-200/80 dark:bg-purple-950/50 dark:text-purple-300 text-[10px] font-semibold px-2 py-0 rounded-lg flex items-center gap-1">
+                                                                        <Repeat className="w-2.5 h-2.5" /> Annual
+                                                                    </Badge>
+                                                                )}
+                                                                {hol.is_optional === 1 ? (
+                                                                    <Badge className="bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 text-[10px] font-semibold px-2 py-0 rounded-lg">Optional</Badge>
+                                                                ) : (
+                                                                    <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 text-[10px] font-semibold px-2 py-0 rounded-lg">Mandatory</Badge>
+                                                                )}
+                                                                {holTheme && (
+                                                                    <Badge className="bg-slate-100 text-slate-700 border-slate-200/80 dark:bg-slate-800 dark:text-slate-200 text-[10px] font-semibold px-2 py-0 rounded-lg inline-flex items-center gap-1.5">
+                                                                        <span
+                                                                            className="w-2 h-2 rounded-full shrink-0"
+                                                                            style={{ backgroundColor: holTheme.colors?.swatch || '#4f46e5' }}
+                                                                        />
+                                                                        {holTheme.name}
+                                                                    </Badge>
+                                                                )}
+                                                            </div>
+                                                            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                                                                {format(holDate, 'EEEE, dd MMMM yyyy')}
+                                                            </p>
+                                                            {hol.description && (
+                                                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
+                                                                    {hol.description}
+                                                                </p>
+                                                            )}
+                                                        </div>
                                                     </div>
-                                                    <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase mt-1 tracking-widest">
-                                                        {format(new Date(hol.holiday_date), 'EEEE, dd MMMM yyyy')}
-                                                    </p>
-                                                    {hol.description && <p className="text-xs text-slate-500 font-medium mt-1">{hol.description}</p>}
+                                                    <div className="flex gap-1 shrink-0">
+                                                        <Button variant="ghost" size="icon" onClick={() => { setEditingHoliday(hol); setIsAddingHoliday(false); }} className="h-8 w-8 text-slate-400 hover:text-indigo-600 rounded-lg">
+                                                            <Edit2 className="w-4 h-4" />
+                                                        </Button>
+                                                        <Button variant="ghost" size="icon" onClick={() => handleDeleteHoliday(hol.id)} className="h-8 w-8 text-slate-400 hover:text-red-600 rounded-lg">
+                                                            <Trash2 className="w-4 h-4" />
+                                                        </Button>
+                                                    </div>
                                                 </div>
-                                                <div className="flex gap-2">
-                                                    <Button variant="ghost" size="icon" onClick={() => { setEditingHoliday(hol); setIsAddingHoliday(false); }} className="h-9 w-9 text-slate-400 hover:text-indigo-600 rounded-xl">
-                                                        <Edit2 className="w-4 h-4" />
-                                                    </Button>
-                                                    <Button variant="ghost" size="icon" onClick={() => handleDeleteHoliday(hol.id)} className="h-9 w-9 text-slate-400 hover:text-red-600 rounded-xl">
-                                                        <Trash2 className="w-4 h-4" />
-                                                    </Button>
-                                                </div>
+                                            );
+                                        })}
+                                        {holidays.length === 0 && (
+                                            <div className="py-12 text-center text-slate-400 text-xs font-medium">
+                                                No holidays scheduled yet.
                                             </div>
-                                        ))}
+                                        )}
                                     </div>
                                 </CardContent>
                              </Card>
                         </div>
-                        <div className="lg:col-span-1">
+                        <div className="lg:col-span-5 lg:sticky lg:top-6">
                             {(isAddingHoliday || editingHoliday) ? (
                                 <HolidayForm 
                                     holiday={editingHoliday} 
+                                    onCancel={() => { setEditingHoliday(null); setIsAddingHoliday(false); }}
                                     onSuccess={() => { fetchData(); setEditingHoliday(null); setIsAddingHoliday(false); }} 
                                 />
                             ) : (
-                                <div className="p-12 text-center bg-slate-50 dark:bg-slate-900/50 rounded-[3rem] border-2 border-dashed border-slate-200 dark:border-slate-800">
-                                    <Calendar className="w-10 h-10 mx-auto text-slate-300 mb-3" />
-                                    <p className="text-slate-500 font-bold uppercase tracking-widest text-[10px]">Select a holiday to edit or click &ldquo;Add Holiday&rdquo;</p>
+                                <div className="p-8 text-center bg-slate-50/70 dark:bg-slate-900/40 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 space-y-3">
+                                    <div className="w-11 h-11 mx-auto rounded-xl bg-white dark:bg-slate-800 shadow-xs border border-slate-200/80 dark:border-slate-700 flex items-center justify-center text-slate-400">
+                                        <Calendar className="w-5 h-5" />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                                            Holiday Editor
+                                        </p>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                                            Select a holiday from the list to edit or add a new one.
+                                        </p>
+                                    </div>
+                                    <Button
+                                        size="sm"
+                                        onClick={() => { setIsAddingHoliday(true); setEditingHoliday(null); }}
+                                        className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold px-4 h-9"
+                                    >
+                                        <Plus className="w-3.5 h-3.5 mr-1.5" />
+                                        Add Holiday
+                                    </Button>
                                 </div>
                             )}
                         </div>
