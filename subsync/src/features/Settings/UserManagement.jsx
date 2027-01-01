@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { toast } from '@/utils/toast';
+import UserAvatar from "@/components/ui/UserAvatar.jsx";
 import {
   UserPlus,
   UserRoundPen,
@@ -293,10 +294,13 @@ const UserManagement = () => {
                       >
                         <td className="p-5 first:pl-8">
                           <div className="flex items-center gap-4">
-                            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500/10 to-indigo-500/10 border border-blue-500/20 flex items-center justify-center text-blue-600 font-bold text-xl shadow-sm relative group-hover:scale-110 transition-transform">
-                              {user.name?.charAt(0).toUpperCase()}
+                            <div className="relative group-hover:scale-110 transition-transform shrink-0">
+                              <UserAvatar
+                                user={user}
+                                className="w-12 h-12 rounded-2xl text-xl shadow-sm border border-blue-500/20"
+                              />
                               {user.is_active && (
-                                <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-500 border-2 border-background rounded-full" />
+                                <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-500 border-2 border-background rounded-full pointer-events-none" />
                               )}
                             </div>
                             <div>
@@ -511,9 +515,10 @@ const UserManagement = () => {
               <XCircle className="w-5 h-5" />
             </Button>
             <div className="absolute -bottom-12 left-8 p-1 bg-card rounded-[2rem]">
-              <div className="w-24 h-24 rounded-[1.8rem] bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-4xl font-bold shadow-xl">
-                {selectedUser?.name?.charAt(0).toUpperCase()}
-              </div>
+              <UserAvatar
+                user={selectedUser}
+                className="w-24 h-24 rounded-[1.8rem] text-4xl shadow-xl"
+              />
             </div>
           </div>
 

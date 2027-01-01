@@ -171,7 +171,8 @@ export const getAllOpportunities = async ({
                COALESCE(c.display_name, JSON_UNQUOTE(JSON_EXTRACT(o.customer_details, '$.display_name'))) as customer_name,
                s.status_name, 
                s.status_color, 
-               u.name as owner_name
+               u.name as owner_name,
+               u.avatar as owner_avatar
         FROM opportunities o
         LEFT JOIN customers c ON o.customer_id COLLATE utf8mb4_unicode_ci = c.customer_id COLLATE utf8mb4_unicode_ci
         JOIN opportunity_statuses s ON o.status_id = s.id
@@ -219,7 +220,8 @@ export const getOpportunityById = async (opportunityId) => {
                COALESCE(c.display_name, JSON_UNQUOTE(JSON_EXTRACT(o.customer_details, '$.display_name'))) as customer_name,
                s.status_name, 
                s.status_color, 
-               u.name as owner_name
+               u.name as owner_name,
+               u.avatar as owner_avatar
         FROM opportunities o
         LEFT JOIN customers c ON o.customer_id COLLATE utf8mb4_unicode_ci = c.customer_id COLLATE utf8mb4_unicode_ci
         JOIN opportunity_statuses s ON o.status_id = s.id

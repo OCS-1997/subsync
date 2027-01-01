@@ -12,6 +12,7 @@ import { CategorySelect } from '../components/CategorySelect';
 import Pagination from '@/components/layouts/Pagination.jsx';
 import { Breadcrumb, PageHeader } from '@/components/ui/breadcrumb.jsx';
 import { toast } from '@/utils/toast';
+import UserAvatar from '@/components/ui/UserAvatar.jsx';
 import {
   CheckCircle2,
   Clock,
@@ -802,9 +803,10 @@ export default function TasksPage() {
                         >
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2.5">
-                              <div className="w-7 h-7 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-extrabold text-xs flex items-center justify-center border border-blue-200 dark:border-blue-800">
-                                {(member.name || member.username || 'U').charAt(0).toUpperCase()}
-                              </div>
+                              <UserAvatar
+                                user={member}
+                                className="w-7 h-7 rounded-full text-xs border border-blue-200 dark:border-blue-800"
+                              />
                               <div>
                                 <div className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
                                   {member.name || member.username}

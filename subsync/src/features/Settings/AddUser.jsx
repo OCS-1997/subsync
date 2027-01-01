@@ -35,6 +35,7 @@ import {
   SelectValue
 } from "@/components/ui/select.jsx";
 import { Switch } from "@/components/ui/switch.jsx";
+import UserAvatar from "@/components/ui/UserAvatar.jsx";
 import { motion, AnimatePresence } from "framer-motion";
 
 const AddUser = () => {
@@ -232,8 +233,16 @@ const AddUser = () => {
               {/* Left Column: Avatar & Basic Status */}
               <div className="md:col-span-1 space-y-6">
                 <Card className="border-none shadow-lg bg-card/50 backdrop-blur-xl overflow-hidden text-center p-8">
-                  <div className="mx-auto w-32 h-32 rounded-3xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-5xl font-bold mb-6 shadow-xl shadow-blue-500/20 transform hover:scale-105 transition-transform duration-300">
-                    {form.name ? form.name.charAt(0).toUpperCase() : <User className="w-16 h-16" />}
+                  <div className="mx-auto w-32 h-32 mb-6 shadow-xl shadow-blue-500/20 rounded-3xl overflow-hidden transform hover:scale-105 transition-transform duration-300">
+                    <UserAvatar
+                      user={editing ? (location.state?.user || { name: form.name, username: form.username }) : { name: form.name, username: form.username }}
+                      className="w-32 h-32 rounded-3xl text-5xl"
+                      fallbackNode={
+                        <div className="w-32 h-32 rounded-3xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-5xl font-bold">
+                          {form.name ? form.name.charAt(0).toUpperCase() : <User className="w-16 h-16" />}
+                        </div>
+                      }
+                    />
                   </div>
                   <h3 className="text-xl font-bold truncate">{form.name || "New User"}</h3>
                   <p className="text-sm text-muted-foreground mt-1 truncate">{form.email || "user@example.com"}</p>

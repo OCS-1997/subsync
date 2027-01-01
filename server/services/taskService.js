@@ -298,8 +298,10 @@ export async function getTasks(actor, filters = {}) {
             t.*,
             u_assignee.name AS assignee_name,
             u_assignee.email AS assignee_email,
+            u_assignee.avatar AS assignee_avatar,
             u_creator.name AS creator_name,
             u_creator.email AS creator_email,
+            u_creator.avatar AS creator_avatar,
             (SELECT COUNT(*) FROM task_checklists tc WHERE tc.task_id = t.id) AS checklist_total,
             (SELECT COUNT(*) FROM task_checklists tc WHERE tc.task_id = t.id AND tc.completed = 1) AS checklist_completed,
             (SELECT COUNT(*) FROM task_comments tcomm WHERE tcomm.task_id = t.id) AS comment_count,
@@ -375,6 +377,7 @@ export async function getTaskStats(actor) {
             t.assigned_to AS username,
             COALESCE(u.name, t.assigned_to) AS name,
             u.email AS email,
+            u.avatar AS avatar,
             COUNT(*) AS total,
             SUM(CASE WHEN t.status = 'TODO' THEN 1 ELSE 0 END) AS todo_count,
             SUM(CASE WHEN t.status = 'IN_PROGRESS' THEN 1 ELSE 0 END) AS in_progress_count,
@@ -386,7 +389,7 @@ export async function getTaskStats(actor) {
          FROM tasks t
          LEFT JOIN users u ON t.assigned_to = u.username
          ${scopeWhere}
-         GROUP BY t.assigned_to, u.name, u.email
+         GROUP BY t.assigned_to, u.name, u.email, u.avatar
          ORDER BY total DESC`,
         params
     );
@@ -423,8 +426,10 @@ export async function getTaskById(actor, taskId) {
             t.*,
             u_assignee.name AS assignee_name,
             u_assignee.email AS assignee_email,
+            u_assignee.avatar AS assignee_avatar,
             u_creator.name AS creator_name,
             u_creator.email AS creator_email,
+            u_creator.avatar AS creator_avatar,
             (SELECT cfa.visit_id FROM cvr_follow_up_actions cfa WHERE cfa.task_id = t.id LIMIT 1) AS cvr_visit_id,
             (SELECT cv.visit_code FROM cvr_follow_up_actions cfa JOIN customer_visits cv ON cfa.visit_id = cv.id WHERE cfa.task_id = t.id LIMIT 1) AS cvr_visit_code,
             (SELECT cv.title FROM cvr_follow_up_actions cfa JOIN customer_visits cv ON cfa.visit_id = cv.id WHERE cfa.task_id = t.id LIMIT 1) AS cvr_visit_title

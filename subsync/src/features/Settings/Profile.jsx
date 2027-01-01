@@ -1,10 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { toast } from '@/utils/toast';
-import { 
-    User, Mail, KeyRound, Save, Eye, EyeOff, Loader2, 
-    Palette, Zap, Calculator, Moon, Sun, Shield, 
-    Calendar, AtSign, LogOut, Camera, 
+import {
+    User, Mail, KeyRound, Save, Eye, EyeOff, Loader2,
+    Palette, Zap, Calculator, Moon, Sun, Shield,
+    Calendar, AtSign, LogOut, Camera, Trash2,
     Settings2, Bell, Users, ChevronRight, CheckCircle2,
     Lock, Info
 } from "lucide-react";
@@ -19,13 +19,19 @@ import { Badge } from "@/components/ui/badge.jsx";
 import { useTheme } from "@/context/ThemeContext.jsx";
 import { Card, CardContent } from "@/components/ui/card.jsx";
 import { BirthdayProfileSettings } from "@/modules/birthday";
+import UserAvatar from "@/components/ui/UserAvatar.jsx";
+import AvatarCropModal from "./components/AvatarCropModal.jsx";
 
 export default function Profile() {
     const currentUser = useSelector((state) => state.auth.user);
     const dispatch = useDispatch();
     const { theme, toggleTheme } = useTheme();
     const [loading, setLoading] = useState(false);
+    const [avatarLoading, setAvatarLoading] = useState(false);
+    const [cropModalOpen, setCropModalOpen] = useState(false);
+    const [pendingImageUrl, setPendingImageUrl] = useState(null);
     const [fetching, setFetching] = useState(true);
+    const fileInputRef = useRef(null);
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [activeTab, setActiveTab] = useState("account");
@@ -58,6 +64,9 @@ export default function Profile() {
                 ]);
                 
                 setUserData(userRes.data);
+                if ((userRes.data?.avatar || null) !== (currentUser?.avatar || null)) {
+                    dispatch(updateAuthUser({ avatar: userRes.data?.avatar || null }));
+                }
                 setForm({
                     username: userRes.data.username || "",
                     name: userRes.data.name || "",
@@ -97,6 +106,73 @@ export default function Profile() {
         setPreferences((prev) => ({ ...prev, [key]: value }));
         localStorage.setItem(key, value.toString());
         toast.success("Setting updated");
+    };
+
+    const handleAvatarSelect = (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+
+        const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+        if (!allowedTypes.includes(file.type)) {
+            return toast.error("Please choose a JPG, PNG, WEBP, or GIF image.");
+        }
+        if (file.size > 5 * 1024 * 1024) {
+            return toast.error("Image must be 5MB or smaller.");
+        }
+
+        if (pendingImageUrl) {
+            URL.revokeObjectURL(pendingImageUrl);
+        }
+        setPendingImageUrl(URL.createObjectURL(file));
+        setCropModalOpen(true);
+    };
+
+    const handleCloseCropModal = () => {
+        setCropModalOpen(false);
+        if (pendingImageUrl) {
+            URL.revokeObjectURL(pendingImageUrl);
+            setPendingImageUrl(null);
+        }
+    };
+
+    const handleCropConfirm = async (croppedBlob) => {
+        const ext = croppedBlob.type === 'image/png' ? 'png' : 'webp';
+        const croppedFile = new File([croppedBlob], `avatar.${ext}`, { type: croppedBlob.type || 'image/webp' });
+
+        const formData = new FormData();
+        formData.append('avatar', croppedFile);
+
+        try {
+            setAvatarLoading(true);
+            const res = await api.post(`/users/${currentUser.username}/avatar`, formData, {
+                headers: { 'Content-Type': 'multipart/form-data' }
+            });
+            const newAvatar = res.data.avatar;
+            setUserData((prev) => (prev ? { ...prev, avatar: newAvatar } : prev));
+            dispatch(updateAuthUser({ avatar: newAvatar }));
+            toast.success("Profile photo updated");
+            handleCloseCropModal();
+        } catch (error) {
+            toast.error(error?.response?.data?.error || "Failed to upload photo");
+        } finally {
+            setAvatarLoading(false);
+        }
+    };
+
+    const handleRemoveAvatar = async () => {
+        if (!userData?.avatar) return;
+        try {
+            setAvatarLoading(true);
+            await api.delete(`/users/${currentUser.username}/avatar`);
+            setUserData((prev) => (prev ? { ...prev, avatar: null } : prev));
+            dispatch(updateAuthUser({ avatar: null }));
+            toast.success("Profile photo removed");
+        } catch (error) {
+            toast.error(error?.response?.data?.error || "Failed to remove photo");
+        } finally {
+            setAvatarLoading(false);
+        }
     };
 
     const handleSubmit = async (e) => {
@@ -163,10 +239,37 @@ export default function Profile() {
                 <div className="absolute w inset-0 bg-blue-600/10" />
                 <div className="max-w-6xl mx-auto h-full px-6 flex items-end pb-6">
                     <div className="flex flex-col md:flex-row items-center md:items-end gap-6 w-full">
-                        <div className="w-24 h-24 rounded-2xl bg-white dark:bg-slate-800 p-1 shadow-lg -mb-10 z-30">
-                            <div className="w-full h-full rounded-xl bg-slate-100 dark:bg-slate-900 flex items-center justify-center">
-                                <User className="w-12 h-12 text-slate-400" />
-                            </div>
+                        <div className="relative w-24 h-24 rounded-2xl bg-white dark:bg-slate-800 p-1 shadow-lg -mb-10 z-30 group">
+                            <UserAvatar
+                                user={userData}
+                                className="w-full h-full rounded-xl text-2xl"
+                            />
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp,image/gif"
+                                onChange={handleAvatarSelect}
+                                className="hidden"
+                            />
+                            <button
+                                type="button"
+                                disabled={avatarLoading}
+                                onClick={() => fileInputRef.current?.click()}
+                                title="Upload profile photo (max 5MB)"
+                                className="absolute -bottom-1.5 -right-1.5 w-8 h-8 rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-md flex items-center justify-center border-2 border-white dark:border-slate-900 transition-transform hover:scale-105 cursor-pointer disabled:opacity-60"
+                            >
+                                {avatarLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
+                            </button>
+                            {userData?.avatar && !avatarLoading && (
+                                <button
+                                    type="button"
+                                    onClick={handleRemoveAvatar}
+                                    title="Remove profile photo"
+                                    className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-lg bg-slate-900/80 hover:bg-red-600 text-white shadow-sm flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all cursor-pointer"
+                                >
+                                    <Trash2 className="w-3 h-3" />
+                                </button>
+                            )}
                         </div>
                         <div className="flex-1 text-center md:text-left z-30 text-white">
                             <h1 className="text-2xl font-bold">{userData?.name || "User"}</h1>
@@ -477,6 +580,14 @@ export default function Profile() {
                     </div>
                 </div>
             </div>
+
+            <AvatarCropModal
+                isOpen={cropModalOpen}
+                imageSrc={pendingImageUrl}
+                isUploading={avatarLoading}
+                onClose={handleCloseCropModal}
+                onConfirm={handleCropConfirm}
+            />
         </div>
     );
 }

@@ -5,6 +5,7 @@ import { PERMISSIONS } from '@/constants/permissions';
 import { taskService } from '../services/taskService';
 import { toast } from '@/utils/toast';
 import { format, parseISO } from 'date-fns';
+import UserAvatar from '@/components/ui/UserAvatar.jsx';
 import {
   ArrowLeft,
   Calendar,
@@ -412,8 +413,15 @@ export default function TaskDetailsPage() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
           <div>
             <div className="text-slate-400 font-medium mb-1">Assignee</div>
-            <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <User className="w-3.5 h-3.5 text-blue-500" />
+            <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <UserAvatar
+                user={{
+                  name: task.assignee_name || task.assigned_to,
+                  username: task.assigned_to,
+                  avatar: task.assignee_avatar
+                }}
+                className="w-5 h-5 rounded-full text-[9px]"
+              />
               {task.assignee_name || task.assigned_to}
             </div>
           </div>

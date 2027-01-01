@@ -2,6 +2,7 @@ import { Eye, Edit, Trash2, User, Calendar, IndianRupee } from 'lucide-react';
 import { Button } from '@/components/ui/button.jsx';
 import { Card, CardContent } from '@/components/ui/card.jsx';
 import { cn } from '@/lib/utils';
+import UserAvatar from '@/components/ui/UserAvatar.jsx';
 
 export default function OpportunityCard({ opportunity, onView, onEdit, onDelete }) {
     const formattedValue = new Intl.NumberFormat('en-IN', {
@@ -59,9 +60,14 @@ export default function OpportunityCard({ opportunity, onView, onEdit, onDelete 
                 {/* Footer Info */}
                 <div className="flex items-center justify-between pt-4 border-t border-slate-50 dark:border-slate-800">
                     <div className="flex items-center gap-2">
-                        <div className="h-6 w-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-                            <User className="h-3 w-3 text-slate-400" />
-                        </div>
+                        <UserAvatar
+                            user={{
+                                name: opportunity.owner_name || opportunity.owner,
+                                username: opportunity.owner,
+                                avatar: opportunity.owner_avatar
+                            }}
+                            className="h-6 w-6 rounded-lg text-[10px]"
+                        />
                         <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 truncate max-w-[120px]">
                             {opportunity.owner_name || opportunity.owner}
                         </span>

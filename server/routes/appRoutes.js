@@ -28,7 +28,7 @@ import {
     exportGoalsReport,
     triggerDailyGoalRemindersCtrl
 } from '../controllers/goalController.js';
-import { uploadGoalAttachmentMiddleware, uploadTaskAttachmentMiddleware } from '../middlewares/uploadMiddleware.js';
+import { uploadGoalAttachmentMiddleware, uploadTaskAttachmentMiddleware, uploadUserAvatar } from '../middlewares/uploadMiddleware.js';
 import {
     getTasksController,
     getTaskStatsController,
@@ -102,7 +102,7 @@ import { listNotificationLogsController, getNotificationLogController } from '..
 import { listEmailLogsController, getEmailLogController, resendEmailLogController } from '../controllers/emailLogController.js';
 import { getAllTaxes, getTaxByIdController, createTax, editTax, deleteTax, getDefaultTaxPref, setDefaultTaxPref, getAllActiveTaxRates, getAllTaxGroupsController, getTaxGroupByIdController, createTaxGroupController, updateTaxGroupController, deleteTaxGroupController, getDefaultTaxPreferencesController, setDefaultTaxPreferencesController } from '../controllers/taxController.js';
 import { getGSTSettingsController, updateGSTSettingsController } from '../controllers/gstSettingsController.js';
-import { getallUsers, getUser, createUserController, updateUserController, deleteUserController } from '../controllers/userController.js';
+import { getallUsers, getUser, createUserController, updateUserController, deleteUserController, uploadUserAvatarController, deleteUserAvatarController } from '../controllers/userController.js';
 import { getLogs } from '../controllers/activityLogController.js';
 import { listRolesController, createRoleController, updateRoleController, deleteRoleController, assignPermissionsController, listPermissionsController, getUsersByRoleController } from '../controllers/rbacController.js';
 import { getUserOverridesController, setUserOverrideController, removeUserOverrideController, removeAllUserOverridesController, batchSetUserOverridesController, getUsersWithOverridesController } from '../controllers/userPermissionOverrideController.js';
@@ -524,6 +524,18 @@ router.post('/users', isAuthenticated, authorize([PERMISSIONS.USERS_CREATE, PERM
 // Allow self-updates without USERS_UPDATE permission (handled in controller)
 router.put('/users/:username', isAuthenticated, updateUserController);
 router.delete('/users/:username', isAuthenticated, authorize(PERMISSIONS.USERS_DELETE), deleteUserController);
+router.post('/users/:username/avatar', isAuthenticated, (req, res, next) => {
+    uploadUserAvatar.single('avatar')(req, res, (err) => {
+        if (err) {
+            const msg = err.code === 'LIMIT_FILE_SIZE'
+                ? 'Image must be 5MB or smaller.'
+                : (err.message || 'Invalid image upload.');
+            return res.status(400).json({ error: msg });
+        }
+        next();
+    });
+}, uploadUserAvatarController);
+router.delete('/users/:username/avatar', isAuthenticated, deleteUserAvatarController);
 
 // Activity Logs (admin only)
 router.get('/activity-logs', isAuthenticated, authorize(PERMISSIONS.ACTIVITY_LOGS_VIEW), getLogs);
@@ -696,7 +708,18 @@ router.put('/kb/articles/:id/images/:imageId/featured', isAuthenticated, authori
 router.put('/kb/articles/:id/images/reorder', isAuthenticated, authorize(PERMISSIONS.KNOWLEDGE_BASE_UPDATE), reorderImagesController);
 
 // Serve uploaded images (static files)
-router.use('/uploads', express.static('uploads'));
+router.use('/uploads/avatars', express.static('uploads/avatars', {
+    maxAge: '1d',
+    setHeaders: (res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    }
+}));
+router.use('/uploads', express.static('uploads', {
+    setHeaders: (res) => {
+        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    }
+}));
 
 // Knowledge Base - Public Routes (SEO & Analytics)
 router.get('/kb/public/sitemap.xml', generateSitemapController);

@@ -5,6 +5,7 @@ const userProjection = `
     u.username,
     u.name,
     u.email,
+    u.avatar,
     u.gender,
     u.date_of_birth AS dateOfBirth,
     u.role_id AS roleId,
@@ -20,6 +21,7 @@ const mapUserRow = (row = {}) => ({
     username: row.username,
     name: row.name,
     email: row.email,
+    avatar: row.avatar || null,
     gender: row.gender || 'other',
     date_of_birth: formatMySQLDate(row.dateOfBirth),
     roleId: row.roleId,
@@ -75,6 +77,7 @@ const getUserAuthProfile = async (username) => {
             u.username,
             u.name,
             u.email,
+            u.avatar,
             u.gender,
             u.date_of_birth AS dateOfBirth,
             u.role_id AS roleId,
@@ -117,6 +120,7 @@ const updateUser = async (currentUsername, user) => {
 
         if (user.name !== undefined) { fields.push('name = ?'); values.push(user.name); }
         if (user.email !== undefined) { fields.push('email = ?'); values.push(user.email); }
+        if (user.avatar !== undefined) { fields.push('avatar = ?'); values.push(user.avatar); }
         if (user.gender !== undefined) { fields.push('gender = ?'); values.push(user.gender); }
         if (user.password !== undefined) { fields.push('password = ?'); values.push(user.password); }
         if (user.date_of_birth !== undefined) { fields.push('date_of_birth = ?'); values.push(formatMySQLDate(user.date_of_birth)); }

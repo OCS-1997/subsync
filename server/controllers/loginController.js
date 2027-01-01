@@ -54,6 +54,7 @@ const validateLogin = async (req, res) => {
                 username: authContext.username,
                 name: authContext.name,
                 email: authContext.email,
+                avatar: authContext.avatar || null,
                 gender: authContext.gender || 'other',
                 date_of_birth: authContext.date_of_birth,
                 role: authContext.role,

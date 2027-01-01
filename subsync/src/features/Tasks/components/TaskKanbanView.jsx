@@ -13,6 +13,7 @@ import {
 } from '@dnd-kit/core';
 import { format, isBefore, isToday, parseISO } from 'date-fns';
 import { CheckSquare, Clock, AlertTriangle, MessageSquare, Paperclip, Edit2, Flame } from 'lucide-react';
+import UserAvatar from '@/components/ui/UserAvatar.jsx';
 import { cn } from '@/lib/utils';
 
 const COLUMNS = [
@@ -153,11 +154,15 @@ function KanbanCard({ task, isDraggingOverlay = false, onEdit }) {
               {task.comment_count}
             </span>
           )}
-          <div
-            className="w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 font-bold text-[9px] flex items-center justify-center border border-blue-200 dark:border-blue-800 shrink-0"
-            title={`Assignee: ${task.assignee_name || task.assigned_to}`}
-          >
-            {(task.assignee_name || task.assigned_to || 'U').charAt(0).toUpperCase()}
+          <div title={`Assignee: ${task.assignee_name || task.assigned_to}`} className="shrink-0">
+            <UserAvatar
+              user={{
+                name: task.assignee_name || task.assigned_to,
+                username: task.assigned_to,
+                avatar: task.assignee_avatar
+              }}
+              className="w-5 h-5 rounded-full text-[9px] border border-blue-200 dark:border-blue-800"
+            />
           </div>
         </div>
       </div>

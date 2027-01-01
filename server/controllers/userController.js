@@ -1,4 +1,5 @@
 import { getAllUsers, getUserByUsername, createUser, updateUser, deleteUser } from "../models/userModel.js";
+import { processAndSaveAvatar, deleteAvatarFile } from "../middlewares/uploadMiddleware.js";
 import bcrypt from "bcrypt";
 import { logActivity } from "../models/activityLogModel.js";
 import { resolveRoleIdentifier } from "../services/rbacService.js";
@@ -207,6 +208,86 @@ export const deleteUserController = async (req, res) => {
     } catch (error) {
         console.error("Error deleting user:", error);
         res.status(500).json({ error: "Internal Server Error" });
+    }
+};
+
+export const uploadUserAvatarController = async (req, res) => {
+    try {
+        const { username } = req.params;
+        const isSelf = req.user?.username === username;
+        const canEditOthers = req.user?.roleKey === 'admin' || req.user?.permissions?.includes('users.edit');
+
+        if (!isSelf && !canEditOthers) {
+            return res.status(403).json({ error: "Forbidden: You can only update your own profile photo." });
+        }
+
+        const user = await getUserByUsername(username);
+        if (!user) return res.status(404).json({ error: "User not found" });
+
+        if (!req.file || !req.file.buffer) {
+            return res.status(400).json({ error: "No image file provided." });
+        }
+
+        const newAvatarPath = await processAndSaveAvatar(req.file.buffer);
+        await updateUser(username, { avatar: newAvatarPath });
+
+        if (user.avatar) {
+            deleteAvatarFile(user.avatar);
+        }
+
+        if (req.user?.username) {
+            await logActivity({
+                username: req.user.username,
+                action: 'UPDATE_USER_AVATAR',
+                resourceType: 'User',
+                resourceId: username,
+                ipAddress: req.ip
+            });
+        }
+
+        res.status(200).json({
+            message: "Profile photo updated successfully",
+            avatar: newAvatarPath
+        });
+    } catch (error) {
+        console.error("Error uploading user avatar:", error);
+        res.status(400).json({ error: error.message || "Failed to process profile photo" });
+    }
+};
+
+export const deleteUserAvatarController = async (req, res) => {
+    try {
+        const { username } = req.params;
+        const isSelf = req.user?.username === username;
+        const canEditOthers = req.user?.roleKey === 'admin' || req.user?.permissions?.includes('users.edit');
+
+        if (!isSelf && !canEditOthers) {
+            return res.status(403).json({ error: "Forbidden: You can only remove your own profile photo." });
+        }
+
+        const user = await getUserByUsername(username);
+        if (!user) return res.status(404).json({ error: "User not found" });
+
+        if (user.avatar) {
+            deleteAvatarFile(user.avatar);
+        }
+
+        await updateUser(username, { avatar: null });
+
+        if (req.user?.username) {
+            await logActivity({
+                username: req.user.username,
+                action: 'REMOVE_USER_AVATAR',
+                resourceType: 'User',
+                resourceId: username,
+                ipAddress: req.ip
+            });
+        }
+
+        res.status(200).json({ message: "Profile photo removed", avatar: null });
+    } catch (error) {
+        console.error("Error removing user avatar:", error);
+        res.status(500).json({ error: "Failed to remove profile photo" });
     }
 };
 

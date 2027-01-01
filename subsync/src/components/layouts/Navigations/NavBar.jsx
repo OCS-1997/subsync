@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button.jsx";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.jsx";
 import { toast } from "@/utils/toast";
 
-import { logoutUser, logout } from "@/features/Auth/authSlice";
+import { logoutUser, logout, updateAuthUser } from "@/features/Auth/authSlice";
+import api from "@/lib/axiosInstance";
 import { usePermissions } from "@/context/PermissionsContext.jsx";
 import { PERMISSIONS } from "@/constants/permissions.js";
 import QuickToolsWidget from "@/features/QuickTools/components/QuickToolsWidget.jsx";
@@ -17,6 +18,7 @@ import QuickTimerButton from "@/components/QuickTimer/QuickTimerButton.jsx";
 import { useTheme } from "@/context/ThemeContext";
 import { cn } from "@/lib/utils";
 import { BirthdayBadge } from "@/modules/birthday";
+import UserAvatar from "@/components/ui/UserAvatar.jsx";
 
 const navItems = [
   { path: "help", title: "Help", key: "help", icon: HelpCircle },
@@ -42,6 +44,19 @@ function NavBar({ toggleSidebar }) {
   const loginTime = user?.loginTime;
   const { hasPermission } = usePermissions();
   const { theme, setTheme, themes } = useTheme();
+
+  // Always sync latest user avatar into Redux/storage on mount
+  useEffect(() => {
+    if (!user?.username) return;
+    api.get(`/users/${user.username}`)
+      .then((res) => {
+        const latestAvatar = res.data?.avatar || null;
+        if (latestAvatar !== (user?.avatar || null)) {
+          dispatch(updateAuthUser({ avatar: latestAvatar }));
+        }
+      })
+      .catch(() => {});
+  }, [user?.username, dispatch]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -220,10 +235,15 @@ function NavBar({ toggleSidebar }) {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 sm:h-10 sm:w-10 rounded-full border border-border hover:bg-accent transition-colors shrink-0 cursor-pointer"
+                    className="h-8 w-8 sm:h-10 sm:w-10 rounded-full border border-border hover:bg-accent transition-colors shrink-0 cursor-pointer overflow-hidden p-0"
                     title="User Account Menu"
                   >
-                    <User className="h-4 w-4 sm:h-5 sm:w-5" />
+                    <UserAvatar
+                      user={user}
+                      previewable={false}
+                      className="h-full w-full rounded-full"
+                      fallbackNode={<User className="h-4 w-4 sm:h-5 sm:w-5" />}
+                    />
                   </Button>
                 </BirthdayBadge>
               </div>
@@ -232,9 +252,11 @@ function NavBar({ toggleSidebar }) {
               {/* User Header Profile Card */}
               <div className="p-3 bg-gradient-to-br from-blue-500/10 via-indigo-500/5 to-slate-500/10 dark:from-blue-950/40 dark:via-indigo-950/20 dark:to-slate-900/40 rounded-xl border border-blue-500/15 dark:border-blue-900/30 mb-2">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black text-sm flex items-center justify-center shadow-md shadow-blue-500/20 shrink-0">
-                    {(user?.name || user?.display_name || user?.username || 'U').charAt(0).toUpperCase()}
-                  </div>
+                  <UserAvatar
+                    user={user}
+                    previewable
+                    className="w-10 h-10 rounded-xl shadow-md shadow-blue-500/20"
+                  />
                   <div className="min-w-0 flex-1">
                     <h4 className="text-sm font-bold text-foreground truncate">
                       {user?.name || user?.display_name || user?.username}

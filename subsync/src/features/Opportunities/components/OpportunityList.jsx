@@ -13,6 +13,7 @@ import OpportunityPipelineView from "./OpportunityPipelineView.jsx";
 import SearchFilterForm from "@/components/layouts/SearchFilterForm.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { Input } from "@/components/ui/input.jsx";
+import UserAvatar from "@/components/ui/UserAvatar.jsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select.jsx";
 import { Badge } from "@/components/ui/badge.jsx";
 import { PageHeader } from "@/components/ui/breadcrumb.jsx";
@@ -120,7 +121,19 @@ const OpportunityList = () => {
         ...item,
         opportunity_date: item.opportunity_date ? new Date(item.opportunity_date).toLocaleDateString("en-IN", { day: '2-digit', month: 'short', year: 'numeric' }) : "N/A",
         opportunity_value: new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(item.opportunity_value),
-        owner: item.owner_name || item.owner, // Display owner name instead of username
+        owner: (
+            <div className="flex items-center gap-2">
+                <UserAvatar
+                    user={{
+                        name: item.owner_name || item.owner,
+                        username: item.owner,
+                        avatar: item.owner_avatar
+                    }}
+                    className="h-6 w-6 rounded-full text-[10px]"
+                />
+                <span className="truncate">{item.owner_name || item.owner}</span>
+            </div>
+        ), // Display owner avatar & name instead of username
         status_name: (
             <Badge className="font-medium" style={{ backgroundColor: item.status_color || "#3b82f6", color: "white" }}>
                 {item.status_name}

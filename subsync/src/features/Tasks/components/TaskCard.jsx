@@ -2,6 +2,7 @@
 import { useNavigate } from 'react-router-dom';
 import { Calendar, CheckSquare, Clock, AlertTriangle, User, MessageSquare, Paperclip, Edit2, Flame, ArrowUpRight } from 'lucide-react';
 import { format, isBefore, isToday, parseISO } from 'date-fns';
+import UserAvatar from '@/components/ui/UserAvatar.jsx';
 
 const priorityColors = {
   LOW: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700',
@@ -139,11 +140,15 @@ export default function TaskCard({ task, onEdit, viewMode = 'grid' }) {
           </span>
 
           {/* Assignee */}
-          <div
-            className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 font-bold text-[10px] flex items-center justify-center border border-blue-200 dark:border-blue-800 shrink-0"
-            title={`Assigned to: ${task.assignee_name || task.assigned_to}`}
-          >
-            {(task.assignee_name || task.assigned_to || 'U').charAt(0).toUpperCase()}
+          <div title={`Assigned to: ${task.assignee_name || task.assigned_to}`} className="shrink-0">
+            <UserAvatar
+              user={{
+                name: task.assignee_name || task.assigned_to,
+                username: task.assigned_to,
+                avatar: task.assignee_avatar
+              }}
+              className="w-6 h-6 rounded-full text-[10px] border border-blue-200 dark:border-blue-800"
+            />
           </div>
 
           {/* Edit Button */}
@@ -306,9 +311,14 @@ export default function TaskCard({ task, onEdit, viewMode = 'grid' }) {
               className="flex items-center gap-1.5 pl-1 shrink-0"
               title={`Assigned to: ${task.assignee_name || task.assigned_to}`}
             >
-              <div className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 font-bold text-[10px] flex items-center justify-center border border-blue-200 dark:border-blue-800">
-                {(task.assignee_name || task.assigned_to || 'U').charAt(0).toUpperCase()}
-              </div>
+              <UserAvatar
+                user={{
+                  name: task.assignee_name || task.assigned_to,
+                  username: task.assigned_to,
+                  avatar: task.assignee_avatar
+                }}
+                className="w-6 h-6 rounded-full text-[10px] border border-blue-200 dark:border-blue-800"
+              />
             </div>
           </div>
         </div>
