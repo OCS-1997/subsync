@@ -413,7 +413,7 @@ export async function getProcessedCampaignEmails(campaignId) {
 export async function getFailedCampaignRecipients(campaignId) {
   const [rows] = await appDB.query(
     `SELECT r.id, r.campaign_id, r.customer_id, r.email AS primary_email, r.status, r.error_message,
-            COALESCE(c.display_name, v.vendor_name, 'Customer') AS customer_name,
+            COALESCE(NULLIF(c.display_name, ''), NULLIF(v.display_name, ''), NULLIF(v.company_name, ''), 'Customer') AS customer_name,
             CASE WHEN v.vendor_id IS NOT NULL AND c.customer_id IS NULL THEN 'vendor' ELSE 'customer' END AS recipient_type
      FROM bulk_campaign_recipients r
      LEFT JOIN customers c ON c.customer_id = r.customer_id
