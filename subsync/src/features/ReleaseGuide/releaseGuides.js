@@ -191,7 +191,11 @@ export const RELEASE_GUIDES = [
         title: '🐹 Clean Splash & Login Loading',
         body: 'Streamlined the initial splash and sign-in loading screens to display a centered hamster animation without shifting page layouts.',
       },
-      {
+    ],
+    autoShow: true,
+  },
+
+  {
     id: '2.7.0-bulk-communication',
     version: '2.7.0',
     title: "What's New in 2.7.0",
@@ -214,7 +218,34 @@ export const RELEASE_GUIDES = [
       },
     ],
     autoShow: true,
-  },  
+  },
+
+  {
+    id: '2.8.0-profile-avatars-and-holidays',
+    version: '2.8.0',
+    title: "What's New in 2.8.0",
+    description: 'Profile Photo Uploads with interactive framing, avatars across the app, and Holiday-Linked Login Themes.',
+    steps: [
+      {
+        id: 'step-profile-avatar-upload',
+        title: '📸 Profile Photo Upload, Frame & Trim',
+        body: 'Highlight: Upload your own profile photo in My Profile & Settings with interactive drag-to-frame, zoom, and rotate controls. Photos are compressed locally and displayed across the Navbar, User Management, Tasks, and Opportunities—tap any avatar to view it full-size!',
+      },
+      {
+        id: 'step-holiday-linked-themes',
+        title: '🎨 Holiday-Linked Login Themes',
+        body: 'Login screen themes are now linked directly to company holidays in Leaves & Permissions. Pick a Login Theme on any holiday and it activates automatically on that date.',
+      },
+      {
+        id: 'step-holidays-ui-revamp',
+        title: '📅 Revamped Holidays & Cards UI',
+        body: 'Refreshed Holiday Cards with upcoming countdowns, filter pills, search, an optional Monthly Calendar view, and cleaner Add/Edit forms.',
+      },
+      {
+        id: 'step-show-password',
+        title: '👁️ Password Visibility Toggle',
+        body: 'Added show/hide password toggles in User Management when creating or updating user accounts.',
+      },
     ],
     autoShow: true,
   },
