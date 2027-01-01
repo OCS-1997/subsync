@@ -71,9 +71,11 @@ export async function sendBulkCampaignController(req, res) {
 
 export async function listCampaignsController(req, res) {
   try {
-    const limit = req.query?.limit || 50;
-    const campaigns = await listCampaigns(limit);
-    return res.status(200).json({ success: true, campaigns });
+    const page = req.query?.page || 1;
+    const limit = req.query?.limit || 10;
+    const search = req.query?.search || "";
+    const result = await listCampaigns({ page, limit, search });
+    return res.status(200).json({ success: true, ...result });
   } catch (error) {
     console.error("listCampaignsController error:", error);
     return res.status(500).json({ success: false, message: error.message || "Failed to list campaigns" });

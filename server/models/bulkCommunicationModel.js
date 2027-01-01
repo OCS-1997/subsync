@@ -314,15 +314,65 @@ export async function logCampaignRecipient({ campaignId, customerId, email, stat
   );
 }
 
-export async function listCampaigns(limit = 50) {
-  const [rows] = await appDB.query(
-    `SELECT campaign_id, subject, template_key, filters_json, total_count, sent_count, failed_count, status, created_by, created_at, completed_at
-     FROM bulk_campaigns
-     ORDER BY created_at DESC
-     LIMIT ?`,
-    [Number(limit) || 50]
+export async function listCampaigns(options = {}) {
+  const isNumericArg = typeof options === "number" || typeof options === "string";
+  const page = isNumericArg ? 1 : Math.max(1, parseInt(options.page, 10) || 1);
+  const limit = isNumericArg
+    ? Math.max(1, parseInt(options, 10) || 50)
+    : Math.min(100, Math.max(1, parseInt(options.limit, 10) || 10));
+  const search = !isNumericArg && typeof options.search === "string" ? options.search.trim() : "";
+  const offset = (page - 1) * limit;
+
+  const whereClauses = [];
+  const params = [];
+
+  if (search) {
+    whereClauses.push("(c.subject LIKE ? OR c.created_by LIKE ? OR c.campaign_id LIKE ?)");
+    const like = `%${search}%`;
+    params.push(like, like, like);
+  }
+
+  const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(" AND ")}` : "";
+
+  const [[{ total }]] = await appDB.query(
+    `SELECT COUNT(*) AS total FROM bulk_campaigns c ${whereSql}`,
+    params
   );
-  return rows;
+
+  const [rows] = await appDB.query(
+    `SELECT c.campaign_id, c.subject, c.template_key, c.filters_json, c.total_count,
+            CASE
+              WHEN c.failed_count = 0 AND COALESCE(el_fail.failed_log_count, 0) > 0
+              THEN GREATEST(0, c.total_count - COALESCE(el_fail.failed_log_count, 0))
+              ELSE c.sent_count
+            END AS sent_count,
+            GREATEST(c.failed_count, COALESCE(el_fail.failed_log_count, 0)) AS failed_count,
+            c.status, c.created_by, c.created_at, c.completed_at
+     FROM bulk_campaigns c
+     LEFT JOIN (
+       SELECT template_key, COUNT(*) AS failed_log_count
+       FROM email_logs
+       WHERE source = 'bulk_communication' AND status = 'failed' AND template_key LIKE 'bulk_campaign_%'
+       GROUP BY template_key
+     ) el_fail ON el_fail.template_key = CONCAT('bulk_campaign_', c.campaign_id)
+     ${whereSql}
+     ORDER BY c.created_at DESC
+     LIMIT ? OFFSET ?`,
+    [...params, limit, offset]
+  );
+
+  const totalRecords = Number(total) || 0;
+  const totalPages = Math.max(1, Math.ceil(totalRecords / limit));
+
+  return {
+    campaigns: rows,
+    pagination: {
+      totalRecords,
+      totalPages,
+      currentPage: page,
+      limit,
+    },
+  };
 }
 
 export async function getCampaignDetails(campaignId) {

@@ -1,8 +1,13 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useParams } from "react-router-dom";
-import { Search, SlidersHorizontal, X, Loader2, AlertCircle, Users, RefreshCw } from "lucide-react";
+import { Search, SlidersHorizontal, X, Loader2, AlertCircle, Users, RefreshCw, MailCheck, MailX, Clock } from "lucide-react";
 import { toast } from "@/utils/toast";
 import { PageHeader } from "@/components/ui/breadcrumb.jsx";
+import Pagination from "@/components/layouts/Pagination";
+import GenericTable from "@/components/layouts/GenericTable";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import {
   getBulkFilterOptions,
   previewBulkAudience,
@@ -54,6 +59,11 @@ export default function BulkCommunicationPage() {
   const [campaigns, setCampaigns] = useState([]);
   const [loadingCampaigns, setLoadingCampaigns] = useState(false);
   const [resendingCampaignId, setResendingCampaignId] = useState(null);
+  const [campaignPage, setCampaignPage] = useState(1);
+  const [campaignTotalPages, setCampaignTotalPages] = useState(1);
+  const [campaignTotalRecords, setCampaignTotalRecords] = useState(0);
+  const [campaignSearch, setCampaignSearch] = useState("");
+  const CAMPAIGNS_PER_PAGE = 10;
 
   useEffect(() => {
     getBulkFilterOptions()
@@ -90,30 +100,42 @@ export default function BulkCommunicationPage() {
     return () => clearTimeout(timer);
   }, [fetchAudience]);
 
-  const fetchCampaigns = useCallback(async () => {
+  const fetchCampaigns = useCallback(async (pageOverride = campaignPage, searchOverride = campaignSearch) => {
     setLoadingCampaigns(true);
     try {
-      const res = await listBulkCampaigns();
+      const res = await listBulkCampaigns({
+        page: pageOverride,
+        limit: CAMPAIGNS_PER_PAGE,
+        search: searchOverride,
+      });
       setCampaigns(res.campaigns || []);
+      if (res.pagination) {
+        setCampaignTotalPages(res.pagination.totalPages || 1);
+        setCampaignTotalRecords(res.pagination.totalRecords || 0);
+      }
     } catch (err) {
       console.error("Failed to load campaigns:", err);
+      toast.error("Failed to load sent campaigns");
     } finally {
       setLoadingCampaigns(false);
     }
-  }, []);
+  }, [campaignPage, campaignSearch]);
 
   useEffect(() => {
     if (view === "history") {
-      fetchCampaigns();
+      const timer = setTimeout(() => {
+        fetchCampaigns(campaignPage, campaignSearch);
+      }, 200);
+      return () => clearTimeout(timer);
     }
-  }, [view, fetchCampaigns]);
+  }, [view, campaignPage, campaignSearch, fetchCampaigns]);
 
   const handleResendFailed = async (campaignId) => {
     setResendingCampaignId(campaignId);
     try {
       const res = await resendFailedBulkCampaign(campaignId);
       toast.success(res.message || "Retrying failed recipients...");
-      await fetchCampaigns();
+      await fetchCampaigns(campaignPage, campaignSearch);
     } catch (err) {
       toast.error(err?.response?.data?.message || "Failed to resend failed recipients");
     } finally {
@@ -1078,76 +1100,146 @@ export default function BulkCommunicationPage() {
           </>
         ) : (
           /* CAMPAIGN HISTORY */
-          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold">Sent Campaigns</h2>
-              <button
-                onClick={fetchCampaigns}
-                className="px-3.5 py-1.5 text-xs font-medium rounded-full border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-              >
-                Refresh
-              </button>
-            </div>
+          <div className="space-y-4">
+            <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-5 sm:p-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+                <div>
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Sent Campaigns</h2>
+                    <Badge variant="secondary" className="text-xs font-semibold">
+                      {campaignTotalRecords} total
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                    Track delivery counts and retry failed recipients in one click.
+                  </p>
+                </div>
 
-            {loadingCampaigns ? (
-              <p className="text-sm text-gray-500">Loading campaigns...</p>
-            ) : campaigns.length === 0 ? (
-              <p className="text-sm text-gray-500 py-8 text-center">No bulk campaigns sent yet.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="text-xs uppercase text-gray-500 border-b border-gray-100 dark:border-gray-800">
-                    <tr>
-                      <th className="py-2.5 pr-4">Subject</th>
-                      <th className="py-2.5 pr-4">Recipients</th>
-                      <th className="py-2.5 pr-4">Sent / Failed</th>
-                      <th className="py-2.5 pr-4">Status</th>
-                      <th className="py-2.5 pr-4">By</th>
-                      <th className="py-2.5 pr-4">Date</th>
-                      <th className="py-2.5 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {campaigns.map((c) => (
-                      <tr key={c.campaign_id} className="hover:bg-gray-50/60 dark:hover:bg-gray-800/40">
-                        <td className="py-3 pr-4 font-medium">{c.subject}</td>
-                        <td className="py-3 pr-4">{c.total_count}</td>
-                        <td className="py-3 pr-4">
-                          <span className="text-emerald-600 font-medium">{c.sent_count}</span> /{" "}
-                          <span className="text-red-500 font-medium">{c.failed_count}</span>
-                        </td>
-                        <td className="py-3 pr-4">
-                          <span className="px-2.5 py-0.5 rounded-full text-xs font-medium capitalize bg-gray-100 dark:bg-gray-800">
-                            {c.status}
+                <div className="flex items-center gap-2.5">
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Input
+                      value={campaignSearch}
+                      onChange={(e) => {
+                        setCampaignSearch(e.target.value);
+                        setCampaignPage(1);
+                      }}
+                      placeholder="Search subject, ID, sender..."
+                      className="pl-9 h-9 rounded-full text-xs"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fetchCampaigns(campaignPage, campaignSearch)}
+                    disabled={loadingCampaigns}
+                    className="rounded-full h-9 px-3.5 text-xs gap-1.5"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingCampaigns ? "animate-spin" : ""}`} />
+                    Refresh
+                  </Button>
+                </div>
+              </div>
+
+              {loadingCampaigns && campaigns.length === 0 ? (
+                <div className="flex items-center justify-center py-12 text-sm text-gray-500 gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Loading campaigns...
+                </div>
+              ) : (
+                <>
+                  <GenericTable
+                    primaryKey="campaign_id"
+                    cellPadding="px-5"
+                    headers={[
+                      { key: "subject_col", label: "Campaign", align: "left" },
+                      { key: "total_count", label: "Recipients", align: "center" },
+                      { key: "delivery_col", label: "Sent / Failed", align: "center" },
+                      { key: "campaign_status_col", label: "Status", align: "center" },
+                      { key: "created_by", label: "Sent By", align: "left" },
+                      { key: "created_at_col", label: "Date", align: "center" },
+                      { key: "actions", label: "Actions", align: "center" },
+                    ]}
+                    data={campaigns.map((c) => {
+                      const statusLower = String(c.status || "").toLowerCase();
+                      const statusClass =
+                        statusLower === "completed" && Number(c.failed_count) === 0
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800/40"
+                          : statusLower === "failed" || (statusLower === "completed" && Number(c.failed_count) > 0)
+                          ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800/40"
+                          : statusLower === "sending" || statusLower === "queued"
+                          ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-800/40"
+                          : "bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-800 dark:text-gray-300";
+
+                      return {
+                        ...c,
+                        subject_col: (
+                          <div className="max-w-xs">
+                            <p className="font-semibold text-gray-900 dark:text-gray-100 truncate" title={c.subject}>
+                              {c.subject}
+                            </p>
+                            <p className="text-[11px] font-normal text-gray-400 mt-0.5">{c.campaign_id}</p>
+                          </div>
+                        ),
+                        delivery_col: (
+                          <div className="inline-flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                              <MailCheck className="w-3.5 h-3.5" />
+                              {c.sent_count}
+                            </span>
+                            <span className="text-gray-300 dark:text-gray-700">/</span>
+                            <span className={`inline-flex items-center gap-1 font-semibold ${Number(c.failed_count) > 0 ? "text-red-500" : "text-gray-400"}`}>
+                              <MailX className="w-3.5 h-3.5" />
+                              {c.failed_count}
+                            </span>
+                          </div>
+                        ),
+                        campaign_status_col: (
+                          <Badge variant="outline" className={`capitalize text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${statusClass}`}>
+                            {statusLower === "sending" && <Loader2 className="w-3 h-3 mr-1 animate-spin" />}
+                            {statusLower === "queued" && <Clock className="w-3 h-3 mr-1" />}
+                            {statusLower === "completed" && Number(c.failed_count) > 0 ? "Partial" : c.status}
+                          </Badge>
+                        ),
+                        created_at_col: (
+                          <span className="text-xs font-normal text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                            {new Date(c.created_at).toLocaleString()}
                           </span>
-                        </td>
-                        <td className="py-3 pr-4 text-xs text-gray-500">{c.created_by}</td>
-                        <td className="py-3 pr-4 text-xs text-gray-500">
-                          {new Date(c.created_at).toLocaleString()}
-                        </td>
-                        <td className="py-3 text-right">
-                          {c.status !== "sending" && (c.failed_count > 0 || c.status === "failed") && (
-                            <button
+                        ),
+                        actions:
+                          c.status !== "sending" && (Number(c.failed_count) > 0 || c.status === "failed") ? (
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
                               onClick={() => handleResendFailed(c.campaign_id)}
                               disabled={resendingCampaignId === c.campaign_id}
-                              className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-full border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50"
+                              className="h-8 px-3 rounded-full text-xs border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 gap-1.5"
                             >
                               {resendingCampaignId === c.campaign_id ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                               ) : (
                                 <RefreshCw className="w-3.5 h-3.5" />
                               )}
-                              Resend Failed
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                              Resend Failed ({c.failed_count})
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-gray-400 font-normal">—</span>
+                          ),
+                      };
+                    })}
+                  />
+
+                  <Pagination
+                    currentPage={campaignPage}
+                    setCurrentPage={setCampaignPage}
+                    totalPages={campaignTotalPages}
+                    totalRecords={campaignTotalRecords}
+                  />
+                </>
+              )}
+            </div>
           </div>
         )}
       </div>

@@ -20,8 +20,15 @@ export const sendBulkCampaign = async (payload) => {
   return data;
 };
 
-export const listBulkCampaigns = async (limit = 50) => {
-  const { data } = await axiosInstance.get(`/bulk-communication/campaigns?limit=${limit}`);
+export const listBulkCampaigns = async ({ page = 1, limit = 10, search = "" } = {}) => {
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+  });
+  if (search && search.trim()) {
+    params.set("search", search.trim());
+  }
+  const { data } = await axiosInstance.get(`/bulk-communication/campaigns?${params.toString()}`);
   return data;
 };
 
