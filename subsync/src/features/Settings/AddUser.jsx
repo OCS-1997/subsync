@@ -16,7 +16,9 @@ import {
   Activity,
   ChevronLeft,
   Users as UsersIcon,
-  UserCheck
+  UserCheck,
+  Eye,
+  EyeOff
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button.jsx";
@@ -43,6 +45,7 @@ const AddUser = () => {
   const isPrivileged = currentUser?.roleKey === 'admin' || currentUser?.roleKey === 'manager';
   const editing = !!editUsername;
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [roleOptions, setRoleOptions] = useState([]);
   const [teamOptions, setTeamOptions] = useState([]);
   const [form, setForm] = useState({
@@ -309,15 +312,23 @@ const AddUser = () => {
                           <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                           <Input
                             id="password"
-                            type="password"
+                            type={showPassword ? "text" : "password"}
                             name="password"
                             value={form.password}
                             onChange={handleChange}
                             required={!editing}
                             autoComplete="new-password"
                             placeholder={editing ? "••••••••" : "Min. 8 characters"}
-                            className="pl-10 h-11 border-border/50 bg-background/50 focus:bg-background transition-all"
+                            className="pl-10 pr-10 h-11 border-border/50 bg-background/50 focus:bg-background transition-all"
                           />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            aria-label={showPassword ? "Hide password" : "Show password"}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                          >
+                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
                         </div>
                         {editing && <p className="text-[10px] text-muted-foreground italic">Leave blank to keep current password.</p>}
                       </div>
